@@ -335,21 +335,26 @@ test('Earlier / Later', async ({ page, isMobile }) => {
   }
 });
 
-async function chapterStepFrames(page: Page, phone: boolean, chapter: number, sample: 'rings' | 'marker') {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, `/?chapter=${chapter}`);
-  const next = phone ? page.locator('[data-timeline-next]') : page.getByRole('button', { name: /^Next chapter/ });
-  const marker = page.locator('[data-timeline-current]');
+async function timelineStepFrames(button: Locator, sample: 'rings' | 'marker') {
+  const page = button.page();
+  const marker = page.locator('[data-timeline-current]:visible');
   await expect(marker).toBeVisible();
-  await next.scrollIntoViewIfNeeded();
+  await button.scrollIntoViewIfNeeded();
   // Start sampling at the click, not when Playwright's click command returns.
-  const button = await next.elementHandle();
-  await page.evaluate(({ button, sample }) => {
-    const marker = document.querySelector('[data-timeline-current]')!;
-    const dots = [...document.querySelectorAll('.timeline-inner .dot')];
-    const measure = sample === 'rings'
-      ? () => dots.filter(dot => getComputedStyle(dot).boxShadow !== 'none').length
-      : () => marker.getBoundingClientRect().x;
+  const markerHandle = await marker.elementHandle();
+  await button.evaluate((button, { marker, sample }) => {
+    const rail = marker.closest('[data-timeline]')!;
+    const red = 'rgb(180, 35, 24)';
+    const measure = sample === 'rings' ? () => {
+      const outline = getComputedStyle(marker, '::after');
+      const markerRing = marker.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        outline.content !== 'none' && outline.content !== 'normal' && outline.visibility === 'visible' &&
+        Number(outline.opacity) > 0 && outline.borderTopColor === red && parseFloat(outline.borderTopWidth) > 0;
+      const dotRings = [...rail.querySelectorAll('.dot')].filter(dot =>
+        dot.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        getComputedStyle(dot).boxShadow.includes(red));
+      return Number(markerRing) + dotRings.length;
+    } : () => marker.getBoundingClientRect().x;
     const frames = new Promise<number[]>(resolve => button.addEventListener('click', () => {
       const samples = [measure()];
       const start = performance.now();
@@ -360,17 +365,40 @@ async function chapterStepFrames(page: Page, phone: boolean, chapter: number, sa
       }
       requestAnimationFrame(record);
     }, { capture: true, once: true }));
-    Object.assign(window, { chapterStepFrames: frames });
-  }, { button, sample });
-  await next.click();
+    Object.assign(window, { timelineStepFrames: frames });
+  }, { marker: markerHandle, sample });
+  await button.click();
+  return page.evaluate(() => (window as typeof window & { timelineStepFrames: Promise<number[]> }).timelineStepFrames);
+}
+
+async function chapterStepFrames(page: Page, phone: boolean, chapter: number, sample: 'rings' | 'marker') {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, `/?chapter=${chapter}`);
+  const next = phone ? page.locator('[data-timeline-next]') : page.getByRole('button', { name: /^Next chapter/ });
+  const frames = await timelineStepFrames(next, sample);
   await expect(page).toHaveURL(new RegExp(`[?]chapter=${chapter + 1}$`));
-  return page.evaluate(() => (window as typeof window & { chapterStepFrames: Promise<number[]> }).chapterStepFrames);
+  return frames;
+}
+
+function expectOneRing(rings: number[]) {
+  expect(rings.length, 'Sample more than just the stationary endpoints').toBeGreaterThan(2);
+  expect(Math.max(...rings.slice(1, -1)), 'Most red rings in any frame during the step').toBe(1);
+  expect(Math.min(...rings), 'Fewest red rings in any frame').toBe(1);
+  expect(Math.max(...rings), 'Most red rings including the endpoints').toBe(1);
 }
 
 test('One red ring on a chapter step', async ({ page, isMobile }) => {
-  const rings = await chapterStepFrames(page, isMobile, 1, 'rings');
-  expect(rings[0], 'The starting chapter should have a ring').toBe(1);
-  expect(Math.max(...rings), 'Most ringed dots in any frame').toBeLessThanOrEqual(1);
+  expectOneRing(await chapterStepFrames(page, isMobile, 10, 'rings'));
+});
+
+test('One red ring while stepping between news items', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, '/', middle);
+  for (const [direction, item] of [['Later', ai[ai.indexOf(middle) + 1]], ['Earlier', middle]] as const) {
+    const rings = await timelineStepFrames(step(page, direction, isMobile), 'rings');
+    await shown(page, item);
+    expectOneRing(rings);
+  }
 });
 
 test('Marker moves one way on a chapter step', async ({ page, isMobile }) => {
