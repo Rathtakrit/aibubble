@@ -772,20 +772,23 @@ body[data-mode="explore"] .map-bubble .bubble-svg {
   color: var(--text-body);
 }
 
-/* Keep the existing news spacing above the shared timeline. */
-.sheet > .sheet-kicker {
+/* News and chapters use the same text rhythm in the sheet. */
+.sheet > .sheet-kicker,
+.sheet [data-block="story"] > .sheet-kicker {
   margin-top: 12px;
 }
 
-.sheet [data-block="item"] .sheet-title {
+.sheet :is([data-block="item"], [data-block="story"]) .sheet-title {
   margin-top: 6px;
 }
 
-.sheet [data-block="item"] .summary {
-  margin-top: 8px;
+.sheet :is([data-block="item"], [data-block="story"]) .summary {
+  --summary-gap: 8px;
+  margin-top: var(--summary-gap);
 }
 
-.sheet [data-block="item"] .source {
+.sheet [data-block="item"] .source,
+.sheet .story-sources {
   --source-gap: 6px;
 }
 
@@ -853,19 +856,12 @@ body[data-mode="story"] .story-dot {
   display: flex;
 }
 
-/* The chapter's text: body style, a line short enough to read, and every paragraph as written. */
-.chapter-text {
-  font-size: 17px;
-  line-height: 1.6;
-  color: var(--text-body);
-}
-
 .chapter-text p {
-  margin: 0 0 14px;
+  margin: 0;
 }
 
-.chapter-text p:last-child {
-  margin-bottom: 0;
+.chapter-text p + p {
+  margin-top: var(--summary-gap);
 }
 
 .read-story {
@@ -894,10 +890,9 @@ body[data-mode="story"] .story-dot {
 }
 
 .story-sources {
-  margin: 0;
+  margin: var(--source-gap) 0 0;
   color: var(--ink-2);
   font-size: 13px;
-  line-height: 14px;
   overflow-wrap: anywhere;
 }
 
@@ -1054,12 +1049,6 @@ body[data-mode="story"] .phone-legend {
 
 .sheet .story-links .read-story {
   margin-top: 0;
-}
-
-.sheet [data-block="story"] .chapter-text p {
-  margin: 4px 0 10px;
-  font-size: 14px;
-  line-height: 1.55;
 }
 
 .sheet:has([data-block="story-list"]:not([hidden])) [data-block="story-list"] {
@@ -1421,6 +1410,7 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
   }
 
   .story-column {
+    --summary-gap: 10px;
     flex: 1 1 360px;
     min-width: 0;
     max-width: 460px;
@@ -1428,12 +1418,6 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     display: flex;
     flex-direction: column;
     justify-content: center;
-  }
-
-  body[data-mode="story"] .layout-desktop [data-block="story"] .headline {
-    font-size: 48px;
-    line-height: 1.05;
-    text-align: center;
   }
 
   .kicker {
@@ -1449,10 +1433,16 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     margin: 0;
     font-family: var(--font-serif);
     font-weight: 400;
-    font-size: clamp(52px, 6vw, 84px);
+    --heading-size: clamp(52px, 6vw, 84px);
+    font-size: var(--heading-size);
     line-height: 0.92;
     letter-spacing: -0.02em;
     overflow-wrap: anywhere;
+  }
+
+  .story-column [data-block="story"] .big-heading {
+    font-size: var(--story-title-size, var(--heading-size));
+    text-align: left;
   }
 
   .big-heading .latest-button {
@@ -1465,15 +1455,11 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
   }
 
   .story-column [data-block="item"] .pill {
-    margin-bottom: 10px;
+    margin-bottom: var(--summary-gap);
   }
 
-  .headline {
-    margin: 12px 0 10px;
-    font-family: var(--font-serif);
-    font-weight: 400;
-    font-size: 38px;
-    line-height: 1.08;
+  .story-column .chapter-text {
+    margin-top: var(--summary-gap);
   }
 
   .summary {
@@ -1482,7 +1468,7 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     line-height: 1.6;
   }
 
-  .story-column .source {
+  .story-column :is(.source, .story-sources) {
     --source-gap: 8px;
   }
 
@@ -1495,21 +1481,8 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     margin-top: 22px;
   }
 
-  .story-column .chapter-text {
-    margin-top: 4px;
-  }
-
-  body[data-mode="story"] .story-column .story-sources {
-    margin-top: 10px;
-  }
-
-  /* Pay for the sources gap with 8px by Read the story and 2px before the buttons. */
-  body[data-mode="story"] .story-column .read-story {
+  .story-column .story-links .read-story {
     margin-top: 0;
-  }
-
-  body[data-mode="story"] .story-column .button-row {
-    margin-top: 20px;
   }
 
   /* Keep room for two rows even in short windows, and let the remaining space scroll. */
@@ -1619,10 +1592,6 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     flex-wrap: nowrap;
   }
 
-  body[data-mode="story"] .story-column {
-    justify-content: flex-start;
-  }
-
   body[data-mode="story"] .story-column > * {
     flex: 0 0 auto;
   }
@@ -1662,11 +1631,7 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     margin-top: 10px;
   }
 
-  .headline {
-    margin: 6px 0;
-  }
-
-  .story-column .source {
+  .story-column :is(.source, .story-sources) {
     --source-gap: 4px;
   }
 
@@ -1677,9 +1642,50 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
   .story-column .button-row {
     margin-top: 12px;
   }
+}
+
+/* Short Story pages share one footer row instead of reserving a second 44px row for Report. */
+@media (min-width: 1048px) and (max-height: 760px) {
+  body[data-mode="story"] .explore-main {
+    padding-block: 8px;
+  }
+
+  body[data-mode="story"] .story-column {
+    --summary-gap: 8px;
+  }
+
+  body[data-mode="story"] .story-column .story-sources {
+    --source-gap: 8px;
+  }
 
   body[data-mode="story"] .story-column .button-row {
-    margin-top: 10px;
+    margin-top: 8px;
+  }
+
+  body[data-mode="story"] .layout-desktop > .timeline {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  body[data-mode="story"] .timeline-row,
+  body[data-mode="story"] .timeline-footer {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  body[data-mode="story"] .timeline-row {
+    grid-row: 1;
+  }
+
+  body[data-mode="story"] .timeline-footer {
+    grid-row: 2;
+  }
+
+  /* The summary and controls occupy the ends; keep the report link in the free middle. */
+  body[data-mode="story"] .desktop-timeline-status {
+    grid-area: 2 / 2;
+    place-self: center;
+    margin: 0;
   }
 }
 
