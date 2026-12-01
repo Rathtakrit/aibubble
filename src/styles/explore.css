@@ -1573,7 +1573,7 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
   }
 
   /* Fit the historical caption and legend into the existing height budget without resizing the square. */
-  body[data-mode="story"]:not([data-dataset="ai"]) .bubble-column .legend {
+  body:is([data-mode="story"], [data-mode="explore"]):not([data-dataset="ai"]) .bubble-column .legend {
     margin-top: 7px;
   }
 

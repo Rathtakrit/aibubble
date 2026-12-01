@@ -479,6 +479,26 @@ test('Labels', async ({ page }) => {
   }
 });
 
+test('Historical Explore fits the desktop viewport without page scroll', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop layout only');
+  for (const [width, height] of [[1440, 900], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, path] of [
+      ['Dot-com', '/past/dotcom/?date=2000-03-10'],
+      ['Housing', '/past/housing/?date=2008-09-16'],
+    ]) {
+      await test.step(`${name} at ${width}x${height}`, async () => {
+        await open(page, path);
+        await expect(page.locator('body')).toHaveAttribute('data-mode', 'explore');
+        await page.evaluate(() => document.fonts.ready.then(() => null));
+        await frame(page);
+        const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+        expect.soft(overflow, `${name} Explore at ${width}x${height} should not scroll`).toBe(0);
+      });
+    }
+  }
+});
+
 test('Explore news labels clear the burst day marker', async ({ page, isMobile }) => {
   const aiAnchor = ai.find(item => item.date === '2023-10-17')!;
   const sizes = isMobile ? [[390, 844], [360, 780]] : [[1440, 900]];
