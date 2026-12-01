@@ -8,6 +8,7 @@ import dotcomMeta from '../data/past/dotcom/meta.json' with { type: 'json' };
 import housingNews from '../data/past/housing/news.json' with { type: 'json' };
 import housingMeta from '../data/past/housing/meta.json' with { type: 'json' };
 import { FIRST_CHAPTER_DAY, orderChapterFiles } from '../src/lib/story.ts';
+import { publisherName } from '../src/lib/timeline.ts';
 
 type NewsRow = { date: string; kind: string };
 
@@ -88,7 +89,7 @@ for (const set of sets) {
     const errors = recordErrors(page);
     const list = set.chapters;
     expect(list.length).toBeGreaterThan(0);
-    await page.goto(set.path);
+    await page.goto(`${set.path}?chapter=1`);
     await expectChapter(page, 1, list);
     await expect(page.getByText(/Chapters written with AI/i)).toHaveCount(0);
 
@@ -115,12 +116,14 @@ for (const set of sets) {
       const sources = card.locator('[data-story-sources]');
       await expect(sources).toBeVisible();
       expect(chapter.sources.length).toBeGreaterThan(0);
-      const hosts = chapter.sources.map(url => new URL(url).hostname.replace(/^www\./, ''));
-      await expect(sources).toHaveText(`Sources: ${hosts.join(' · ')}`);
-      await expect(sources.getByRole('link')).toHaveCount(hosts.length);
-      for (const [index, host] of hosts.entries()) {
+      const names = chapter.sources.map(publisherName);
+      const labels = names.map((name, index) => names.indexOf(name) === names.lastIndexOf(name)
+        ? name : `${name} ${names.slice(0, index + 1).filter(other => other === name).length}`);
+      await expect(sources.locator('.story-sources-label')).toHaveText('Sources');
+      await expect(sources.getByRole('link')).toHaveText(labels.map(label => `${label} ↗`));
+      for (const [index, label] of labels.entries()) {
         const link = sources.getByRole('link').nth(index);
-        await expect(link).toHaveAccessibleName(`Source: ${host}, opens in a new tab`);
+        await expect(link).toHaveAccessibleName(`Source: ${label}, opens in a new tab`);
         await expect(link).toHaveAttribute('href', new URL(chapter.sources[index]).href);
         await expect(link).toHaveAttribute('target', '_blank');
         await expect(link).toHaveAttribute('rel', 'noopener');
@@ -185,6 +188,43 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 780 }
     }
   });
 }
+
+test('Chapter 5 sources match Explore styling and All chapters returns to the chapter', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  const item = aiNews.items.find(entry => entry.id === '2026-11-06-openai-closes-11bn-at-1-25tn')!;
+  await page.goto(`/?news=${item.id}`);
+  await expectExplore(page, item.date);
+  const exploreSource = page.locator('[data-bind="source"]:visible');
+  await expect(exploreSource).toHaveText(`${publisherName(item.source)} · ${formatDay.format(new Date(item.date))} ↗`);
+  await expect(exploreSource).toHaveCSS('text-decoration-line', 'underline');
+  await expect(exploreSource).toHaveCSS('text-decoration-thickness', '1px');
+  await expect(exploreSource).toHaveCSS('text-underline-offset', '3px');
+  const exploreColor = await exploreSource.evaluate(el => getComputedStyle(el).color);
+
+  await page.goto('/?chapter=5');
+  const chapter = await expectChapter(page, 5);
+  const links = story(page).locator('[data-story-sources]').getByRole('link');
+  await expect(links).toHaveText(['SoftBank ↗', 'TechCrunch 1 ↗', 'US SEC ↗', 'TechCrunch 2 ↗']);
+  for (const [index, source] of chapter.sources.entries()) {
+    const link = links.nth(index);
+    await expect(link).toHaveCSS('text-decoration-line', 'underline');
+    await expect(link).toHaveCSS('font-size', '13px');
+    await expect(link).toHaveCSS('color', exploreColor);
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const url = new URL(source).href;
+    await page.context().route(url, route => route.fulfill({ body: 'Source' }));
+    const [popup] = await Promise.all([page.waitForEvent('popup'), isMobile ? link.tap() : link.click()]);
+    await expect(popup).toHaveURL(url);
+    await popup.close();
+  }
+
+  await story(page).getByRole('button', { name: 'All chapters', exact: true }).click();
+  const list = page.locator('[data-block="story-list"]:visible');
+  await expect(list).toBeVisible();
+  await list.getByRole('button', { name: 'Close the story', exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await expectChapter(page, 5);
+});
 
 test('Phone chapter 5 uses the Explore kicker style at 390x844', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Compares the phone kickers');
@@ -283,7 +323,7 @@ test('Desktop chapter navigation and the chapter list still open the selected ch
   await expectChapter(page, 4);
   await story(page).locator('[data-action="chapter-next"]').click();
   await expectChapter(page, 5);
-  await story(page).getByRole('button', { name: 'Read the story', exact: true }).click();
+  await story(page).getByRole('button', { name: 'All chapters', exact: true }).click();
   await page.locator('[data-block="story-list"]:visible .chapter-row[data-chapter="1"]').click();
   await expectChapter(page, 1);
 });

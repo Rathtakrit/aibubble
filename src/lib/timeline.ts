@@ -210,7 +210,7 @@ export function siteName(url: string): string {
   }
 }
 
-// The publisher's own name for each host the news and deals cite, without www.
+// Short publisher names for the hosts cited by news, deals and chapters, without www.
 const PUBLISHERS: Record<string, string> = {
   "techcrunch.com": "TechCrunch",
   "anthropic.com": "Anthropic",
@@ -247,6 +247,25 @@ const PUBLISHERS: Record<string, string> = {
   "euronews.com": "Euronews",
   "pbs.org": "PBS",
   "cbsnews.com": "CBS News",
+  "abcnews.com": "ABC News",
+  "about.fb.com": "Meta",
+  "cnet.com": "CNET",
+  "edn.com": "EDN",
+  "eweek.com": "eWeek",
+  "federalreserve.gov": "Federal Reserve",
+  "federalreservehistory.org": "Fed History",
+  "fraser.stlouisfed.org": "FRASER",
+  "goldmansachs.com": "Goldman Sachs",
+  "govinfo.gov": "GovInfo",
+  "home.treasury.gov": "US Treasury",
+  "kansascityfed.org": "Kansas City Fed",
+  "latimes.com": "LA Times",
+  "news.bbc.co.uk": "BBC",
+  "news.microsoft.com": "Microsoft",
+  "newyorkfed.org": "New York Fed",
+  "press.spglobal.com": "S&P Global",
+  "theverge.com": "The Verge",
+  "wired.com": "WIRED",
 };
 
 // "Forbes" from "https://www.forbes.com/...", and the host itself when the name is not known.

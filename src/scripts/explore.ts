@@ -40,7 +40,6 @@ import {
   pillKind,
   placeLabels,
   publisherName,
-  siteName,
   snapToItemDateRange,
   type LabelRect,
   timelineEndDay,
@@ -129,7 +128,7 @@ let companyId: string | null = null;
 let chapterIndex: number | null = null;
 // The last chapter read, or the first if none has opened yet.
 let storyReturn = 0;
-// Whether "Read the story" has the list of chapters open.
+// Whether "All chapters" has the list of chapters open.
 let storyListOpen = false;
 let fitPlayers = false;
 let manual = 1;
@@ -651,20 +650,33 @@ function renderStorySources(sources: readonly string[]): void {
       return [];
     }
   });
+  const names = urls.map((url) => publisherName(url.href));
+  const totals = new Map<string, number>();
+  const seen = new Map<string, number>();
+  for (const name of names) totals.set(name, (totals.get(name) ?? 0) + 1);
+  const labels = names.map((name) => {
+    if (totals.get(name) === 1) return name;
+    const number = (seen.get(name) ?? 0) + 1;
+    seen.set(name, number);
+    return `${name} ${number}`;
+  });
   for (const line of document.querySelectorAll<HTMLElement>("[data-story-sources]")) {
     line.hidden = urls.length === 0;
     line.replaceChildren();
     if (line.hidden) continue;
-    line.append("Sources: ");
+    const label = document.createElement("span");
+    label.className = "story-sources-label";
+    label.textContent = "Sources";
+    line.append(label);
     urls.forEach((url, index) => {
-      const name = siteName(url.href);
+      const name = labels[index];
       const link = document.createElement("a");
       link.className = "source";
       link.href = url.href;
       link.target = "_blank";
       link.rel = "noopener";
       link.setAttribute("aria-label", `Source: ${name}, opens in a new tab`);
-      link.textContent = name;
+      link.textContent = `${name} ↗`;
       if (index > 0) line.append(" · ");
       line.append(link);
     });

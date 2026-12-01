@@ -207,7 +207,7 @@ body { --bubble-caption-size: 13px; }
   gap: 12px;
 }
 
-/* The source line: publisher and date, quiet until hovered or focused.
+/* The source line: underlined publisher links, with dates in Explore.
    The words are 13px on a line of about 20px, but a tap needs 44px, so the link's own box is
    44px tall and 44px wide. The extra height is taken back with margins, half of it above and half
    below, less the space the line already had above it (--source-gap, set where the line is used).
@@ -223,13 +223,14 @@ body { --bubble-caption-size: 13px; }
   margin-bottom: calc((1lh - 44px) / 2);
   font-size: 13px;
   color: var(--ink-2);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .source:hover,
 .source:focus-visible {
   color: var(--ink);
-  text-decoration: underline;
 }
 
 .players-line {
@@ -864,6 +865,7 @@ body[data-mode="story"] .story-dot {
   margin-top: var(--summary-gap);
 }
 
+/* The All chapters button opens the chapter list. */
 .read-story {
   display: inline-flex;
   align-items: center;
@@ -894,6 +896,15 @@ body[data-mode="story"] .story-dot {
   color: var(--ink-2);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+.story-sources-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Keep the 44px link boxes without letting them set the wrapped line height. */
