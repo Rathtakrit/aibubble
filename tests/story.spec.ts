@@ -266,7 +266,6 @@ test('Chapter 5 sources match Explore styling and All chapters returns to the ch
     await expect(link).toHaveCSS('text-decoration-line', 'underline');
     await expect(link).toHaveCSS('font-size', '13px');
     await expect(link).toHaveCSS('color', exploreColor);
-    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const url = new URL(source).href;
     await page.context().route(url, route => route.fulfill({ body: 'Source' }));
     const [popup] = await Promise.all([page.waitForEvent('popup'), isMobile ? link.tap() : link.click()]);
@@ -359,8 +358,7 @@ for (const set of sets) {
         }
         expect(Math.abs(kickerBox.y - columnBox.y - (columnBox.y + columnBox.height - cardBox.y - cardBox.height)),
           `${label} vertical centring`).toBeLessThanOrEqual(1);
-        const sourcesGap = viewport.height > 760 && viewport.height <= 800 ? 4 : 8;
-        expect(sourcesBox.y - (bodyBox.y + bodyBox.height), `${label} sources gap`).toBeCloseTo(sourcesGap, 0);
+        expect(sourcesBox.y - (bodyBox.y + bodyBox.height), `${label} sources gap`).toBeCloseTo(8, 0);
         expect(buttonsBox.y, `${label} button row clears text`).toBeGreaterThanOrEqual(sourcesBox.y + sourcesBox.height);
         expect(cardBox.y + cardBox.height, `${label} card clears timeline`).toBeLessThanOrEqual(timelineBox.y);
 
@@ -461,28 +459,72 @@ test('Chapter steps keep a steady zoom and the focus button toggles player zoom'
   expect(Math.abs(await scale() - firstScale)).toBeLessThanOrEqual(0.01);
 });
 
-test('Wrapped chapter sources keep 44px tap targets without adding desktop scroll', async ({ page, isMobile }) => {
-  const chapter = chapters.find(entry => entry.file.endsWith('-the-first-pop.md'))!;
-  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/?chapter=${chapter.number}`);
-  await expectChapter(page, chapter.number);
-  await page.evaluate(() => document.fonts.ready.then(() => null));
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+  test(`Story source hit areas stay separate at ${viewport.width}x${viewport.height}`, async ({ page, isMobile }) => {
+    test.skip(isMobile !== (viewport.width < 900), 'Uses the project for this layout');
+    await page.setViewportSize(viewport);
 
-  const links = story(page).locator('[data-story-sources]').getByRole('link');
-  await expect(links).toHaveCount(chapter.sources.length);
-  const metrics = await links.evaluateAll(anchors => anchors.map(anchor => {
-    const text = document.createRange();
-    text.selectNodeContents(anchor);
-    return { height: anchor.getBoundingClientRect().height, top: text.getBoundingClientRect().top };
-  }));
-  for (const { height } of metrics) expect(height).toBeGreaterThanOrEqual(44);
-  const rows = [...new Set(metrics.map(({ top }) => Math.round(top)))].sort((a, b) => a - b);
-  expect(rows.length).toBeGreaterThan(1);
-  for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1]).toBeLessThanOrEqual(24);
-  if (!isMobile) {
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
-  }
-});
+    const card = story(page);
+    const links = card.locator('[data-story-sources]').getByRole('link');
+    const text = card.locator('.chapter-text');
+    const buttons = isMobile ? page.locator('.sheet .timeline-controls') : card.locator('.button-row');
+    for (const [set, number] of [[sets[0], 11], [sets[0], 5], [sets[1], 9]] as const) {
+      await test.step(`${set.name} chapter ${number}`, async () => {
+        await page.goto(`${set.path}?chapter=${number}`);
+        const chapter = await expectChapter(page, number, set.chapters);
+        await page.evaluate(() => document.fonts.ready.then(() => null));
+        // The layout worker triggers a render that replaces the source anchors.
+        await expect(page.locator('[data-bubble] .bubble:visible').first()).toBeVisible();
+        await expect(links).toHaveCount(chapter.sources.length);
+        await expect(text).toBeVisible();
+        await expect(buttons).toBeVisible();
+
+        const metrics = await card.evaluate((panel, phone) => {
+          const sources = [...panel.querySelectorAll('[data-story-sources] a')];
+          const text = panel.querySelector('.chapter-text')!;
+          const buttons = phone ? panel.parentElement!.querySelector('.timeline-controls')! : panel.querySelector('.button-row')!;
+          return sources.map((source, index) => {
+            if (phone) {
+              // Centre the whole link in the chapter scrollport, not in the window.
+              const link = source.getBoundingClientRect();
+              const area = panel.getBoundingClientRect();
+              panel.scrollTop += link.top + link.height / 2 - (area.top + panel.clientHeight / 2);
+            }
+            const box = source.getBoundingClientRect();
+            const area = panel.getBoundingClientRect();
+            const withinScrollport = !phone || (box.top >= area.top && box.bottom <= area.bottom);
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            const neighbours = [
+              { element: text, name: 'chapter text' },
+              { element: buttons, name: 'button row' },
+              ...sources.slice(index + 1).map(element => ({ element, name: element.textContent })),
+            ];
+            const overlaps = neighbours.filter(({ element }) => {
+              const other = element.getBoundingClientRect();
+              return box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
+            }).map(({ name }) => name);
+            return {
+              label: source.textContent, height: box.height, withinScrollport,
+              hit: hit?.closest('a') === source, hitTag: hit?.tagName, overlaps,
+            };
+          });
+        }, isMobile);
+        expect(metrics).toHaveLength(chapter.sources.length);
+        for (const { label, height, withinScrollport, hit, hitTag, overlaps } of metrics) {
+          expect(height, `${label} target height`).toBeGreaterThanOrEqual(isMobile ? 44 : 24);
+          if (!isMobile) expect(height, `${label} target height`).toBeLessThanOrEqual(28);
+          expect(withinScrollport, `${label} fits inside the chapter scrollport`).toBe(true);
+          expect(hit, `${label} centre hits its own link (hit ${hitTag ?? 'nothing'})`).toBe(true);
+          expect(overlaps, `${label} overlaps another element`).toEqual([]);
+        }
+        if (!isMobile) {
+          const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+          expect(overflow).toBeLessThanOrEqual(0);
+        }
+      });
+    }
+  });
+}
 
 test('linked chapter lights its eligible money lines only', async ({ page }) => {
   // This chapter also has unlisted money lines between its players.

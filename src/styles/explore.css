@@ -792,8 +792,8 @@ body[data-mode="explore"] .map-bubble .bubble-svg {
   color: var(--ink-2);
 }
 
-/* In the sheet the Report link keeps its 44px tap area but, like the source line, gives the
-   extra height back with negative margins: it takes one text line, not 44px. */
+/* In the sheet the Report link keeps its 44px tap area but, like an Explore source link,
+   gives the extra height back with negative margins: it takes one text line, not 44px. */
 .sheet .status a {
   display: inline-flex;
   align-items: center;
@@ -891,6 +891,13 @@ body[data-mode="story"] .story-dot {
   overflow-wrap: anywhere;
 }
 
+.story-sources:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.25em;
+}
+
 .story-sources-label {
   position: absolute;
   width: 1px;
@@ -900,9 +907,9 @@ body[data-mode="story"] .story-dot {
   white-space: nowrap;
 }
 
-/* Keep the 44px link boxes without letting them set the wrapped line height. */
+/* Each wrapped row reserves the full height of its links, unlike Explore's single source. */
 .story-sources .source {
-  margin-block: calc((1lh - 44px) / 2);
+  margin-block: 0;
 }
 
 /* The list of every chapter, past and next, as the design shows it: one row each, the chapter
@@ -1592,6 +1599,10 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
    gap and the page's side padding add up to that, and below it the columns stack and the page
    scrolls in Explore too, so Story behaves the same there. */
 @media (min-width: 1048px) {
+  .story-column .story-sources .source {
+    min-height: 24px;
+  }
+
   body[data-mode="story"] .layout-desktop {
     min-height: 100vh;
     min-height: 100dvh;
@@ -1662,9 +1673,10 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 }
 
 /* Short Story pages share one footer row instead of reserving a second 44px row for Report. */
-@media (min-width: 1048px) and (max-height: 760px) {
+@media (min-width: 1048px) and (max-height: 820px) {
   body[data-mode="story"] .explore-main {
-    padding-block: 8px;
+    /* Reclaim 12px for wrapped sources without tightening the gaps inside the chapter. */
+    padding-block: 2px;
   }
 
   body[data-mode="story"] .story-column {

@@ -620,14 +620,9 @@ function fitDesktopStoryTitle(): void {
   title.style.removeProperty("--story-title-size");
   if (!window.matchMedia("(min-width: 1048px)").matches) return;
 
-  const column = card.parentElement!;
-  const mainStyle = getComputedStyle(column.parentElement!);
-  const available = window.innerHeight - desktop.querySelector(".site-header")!.getBoundingClientRect().height
-    - timeline.getBoundingClientRect().height - parseFloat(mainStyle.paddingTop) - parseFloat(mainStyle.paddingBottom);
-  const kicker = column.querySelector<HTMLElement>('[data-bind="story-kicker"]')!;
-  const kickerHeight = kicker.getBoundingClientRect().height + parseFloat(getComputedStyle(kicker).marginBottom);
-  const titleBudget = available - kickerHeight - (card.getBoundingClientRect().height - title.getBoundingClientRect().height);
-  if (title.getBoundingClientRect().height <= titleBudget) return;
+  // Use the laid-out page, including wrapped sources, rather than a sum of fractional box heights.
+  const pageFits = () => document.documentElement.scrollHeight <= window.innerHeight;
+  if (pageFits()) return;
 
   // Keep the largest whole-pixel size that fits, without clipping long chapters at the floor.
   let min = 44;
@@ -635,7 +630,7 @@ function fitDesktopStoryTitle(): void {
   while (min < max) {
     const size = Math.ceil((min + max) / 2);
     title.style.setProperty("--story-title-size", `${size}px`);
-    if (title.getBoundingClientRect().height <= titleBudget) min = size;
+    if (pageFits()) min = size;
     else max = size - 1;
   }
   title.style.setProperty("--story-title-size", `${min}px`);
