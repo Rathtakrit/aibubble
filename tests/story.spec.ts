@@ -163,31 +163,87 @@ for (const set of sets) {
   });
 }
 
-for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 780 }]) {
-  test(`AI Story timeline and controls fit at ${viewport.width}x${viewport.height}`, async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'Measures the phone Story timeline');
-    await page.setViewportSize(viewport);
+for (const { width, height, floor } of [
+  { width: 390, height: 844, floor: 300 }, { width: 360, height: 780, floor: 260 },
+]) {
+  for (const set of sets) {
+    test(`${set.name} Story map and controls fit at ${width}x${height}`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'Measures the phone Story layout');
+      await page.setViewportSize({ width, height });
+      const panel = page.locator('.sheet');
+      const map = page.locator('.map-bubble svg.bubble-svg');
+      const timeline = panel.locator('.timeline-inner');
+      const controls = panel.locator('.timeline-controls');
+      const next = controls.locator('[data-timeline-next]');
 
-    const timeline = page.locator('body[data-mode="story"] .timeline-inner');
-    const next = page.locator('.timeline-controls [data-timeline-next]');
-    for (const chapter of chapters) {
-      await page.goto(`/?chapter=${chapter.number}`);
-      await expectChapter(page, chapter.number);
-      await page.evaluate(() => document.fonts.ready.then(() => null));
+      for (const chapter of set.chapters) {
+        const path = `${set.path}?chapter=${chapter.number}`;
+        await test.step(path, async () => {
+          await page.goto(path);
+          await expectChapter(page, chapter.number, set.chapters);
+          await page.evaluate(() => document.fonts.ready.then(() => null));
+          await expect(story(page).locator('.sheet-title')).toHaveCSS('font-size', '36px');
+          await expect.poll(async () => (await map.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(floor);
+          await expect(timeline).toBeInViewport({ ratio: 1 });
+          expect((await timeline.boundingBox())!.height).toBeLessThanOrEqual(72);
+          await expect(controls).toBeInViewport({ ratio: 1 });
+          await expect(next).toHaveAccessibleName(chapter === set.chapters.at(-1) ? 'Explore any day' : 'Next chapter');
+          const before = (await controls.boundingBox())!;
 
-      await expect(timeline).toBeVisible();
-      const rail = (await timeline.boundingBox())!;
-      expect(rail.height, `chapter ${chapter.number} timeline height`).toBeLessThanOrEqual(72);
-
-      // The phone's Next button becomes Explore on the last chapter.
-      await expect(next).toHaveAccessibleName(chapter === chapters.at(-1) ? 'Explore any day' : 'Next chapter');
-      await expect(next).toBeVisible();
-      const button = (await next.boundingBox())!;
-      const windowHeight = await page.evaluate(() => window.innerHeight);
-      expect(button.y + button.height, `chapter ${chapter.number} control bottom`).toBeLessThanOrEqual(windowHeight);
-    }
-  });
+          const scroll = await story(page).evaluate(el => {
+            const last = el.querySelector('[data-bind="story-text"] p:last-child')!;
+            const overflow = el.scrollHeight - el.clientHeight;
+            el.scrollTop = el.scrollHeight;
+            const text = last.getBoundingClientRect();
+            const area = el.getBoundingClientRect();
+            return {
+              overflow, offset: el.scrollTop,
+              lastLineVisible: text.bottom <= area.bottom + 1 && text.bottom > area.top,
+              sheetOffset: el.parentElement!.scrollTop,
+              pageOffset: window.scrollY,
+              pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+            };
+          });
+          if (set.name === 'AI' && chapter.number === 5) expect(scroll.overflow).toBeGreaterThan(0);
+          expect(Math.abs(scroll.offset - scroll.overflow)).toBeLessThanOrEqual(1);
+          expect(scroll.lastLineVisible).toBe(true);
+          expect(scroll.sheetOffset).toBe(0);
+          expect(scroll.pageOffset).toBe(0);
+          expect(scroll.pageOverflow).toBeLessThanOrEqual(0);
+          expect((await controls.boundingBox())!.y).toBeCloseTo(before.y, 0);
+        });
+      }
+    });
+  }
 }
+
+test('Phone chapter 5 opens and docks by dragging at 390x844', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Drags the phone Story sheet');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?chapter=5');
+  await expectChapter(page, 5);
+  const panel = page.locator('.sheet');
+  const handle = panel.locator('[data-sheet-handle]');
+  const drag = async (dy: number) => {
+    const { x, y, width, height } = (await handle.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y + height / 2 + dy, { steps: 8 });
+    await page.mouse.up();
+    await expect(panel).not.toHaveClass(/is-dragging|is-snapping/);
+  };
+
+  await expect(panel).toHaveAttribute('data-sheet-state', 'open');
+  await drag(230);
+  await expect(panel).toHaveAttribute('data-sheet-state', 'docked');
+  await expect(story(page)).toHaveCount(0);
+  await drag(-230);
+  await expect(panel).toHaveAttribute('data-sheet-state', 'open');
+  await expect(story(page).locator('[data-bind="story-text"] p').first()).toBeInViewport();
+  await expect(panel.locator('.timeline-controls')).toBeInViewport({ ratio: 1 });
+  await drag(230);
+  await expect(panel).toHaveAttribute('data-sheet-state', 'docked');
+});
 
 test('Chapter 5 sources match Explore styling and All chapters returns to the chapter', async ({ page, isMobile }) => {
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
@@ -237,6 +293,16 @@ test('Phone chapter 5 uses the Explore kicker style at 390x844', async ({ page, 
   const exploreKicker = page.locator('[data-bind="kicker-phone"]:visible');
   await expect(exploreKicker).toBeVisible();
   const expected = await kickerStyle(exploreKicker);
+  const item = page.locator('.sheet [data-block="item"]');
+  const title = item.locator('.sheet-title');
+  await expect(title).toHaveCSS('font-size', '36px');
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => document.fonts.ready.then(() => null));
+  const headline = (await title.boundingBox())!;
+  const kicker = (await exploreKicker.boundingBox())!;
+  const summary = (await item.locator('.summary').boundingBox())!;
+  expect(headline.y).toBeGreaterThanOrEqual(kicker.y + kicker.height);
+  expect(summary.y).toBeGreaterThanOrEqual(headline.y + headline.height);
   await page.goto('/?chapter=5');
   await expectChapter(page, 5);
   expect(await kickerStyle(story(page).locator('[data-bind="story-kicker"]'))).toEqual(expected);
@@ -496,8 +562,7 @@ test('The compass and book take turns in the same timeline slot', async ({ page,
   await page.keyboard.press('Shift+Tab');
   await expect(compass).toBeFocused();
 
-  // Reveal the full control row at the foot of the scrollable phone sheet.
-  if (isMobile) await page.locator('.sheet').evaluate(sheet => { sheet.scrollTop = sheet.scrollHeight; });
+  if (isMobile) await expect(controls).toBeInViewport({ ratio: 1 });
   const storyBox = (await compass.boundingBox())!;
   await compass.click();
   await expectExplore(page, first.date);

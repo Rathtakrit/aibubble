@@ -756,8 +756,6 @@ body[data-mode="explore"] .map-bubble .bubble-svg {
   text-transform: none;
 }
 
-/* The sheet's lines keep a small gap so each reads on its own; if the text runs taller than the
-   panel's 40dvh the sheet scrolls. The text sizes stay as they are. */
 .sheet-title {
   margin: 0;
   font-family: var(--font-serif);
@@ -1038,8 +1036,7 @@ body[data-mode="story"] .story-dot {
   text-decoration: none;
 }
 
-/* On the phone the chapter and its sources scroll with the existing sheet, not inside a
-   second scroll area. The money key has no room left in Story; Explore keeps it. */
+/* The money key has no room left in Story; Explore keeps it. */
 body[data-mode="story"] .phone-legend {
   display: none;
 }
@@ -1295,12 +1292,25 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     margin-top: 8px;
   }
 
-  /* Longer chapters still scroll in the sheet, with navigation in reach. */
-  body[data-mode="story"] .sheet[data-sheet-state="open"]:has(> [data-block="story"]:not([hidden])) > .timeline {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    background: var(--paper);
+  /* Reserve the map's height plus the same 24px gap used by sizeMapBubble. */
+  .sheet:not([data-sheet-state="docked"]):has(> [data-block="story"]:not([hidden])) {
+    --story-map-floor: clamp(0px, calc(100dvh - 520px), 300px);
+    max-height: min(65dvh, calc(100dvh - var(--map-top-bottom, 58px) - 24px - var(--story-map-floor)));
+    display: flex;
+    flex-direction: column;
+    overflow: clip;
+  }
+
+  .sheet:not([data-sheet-state="docked"]) > [data-block="story"]:not([hidden]) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-bottom: 12px;
+    /* The paper cover scrolls with the content and hides the bottom shadow at the end. */
+    background:
+      linear-gradient(var(--paper), var(--paper)) bottom / 100% 12px no-repeat local,
+      linear-gradient(transparent, color-mix(in srgb, var(--ink) 12%, transparent)) bottom / 100% 12px no-repeat;
   }
 
   body[data-mode="story"] .timeline-inner {
@@ -1321,9 +1331,10 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     display: none;
   }
 
-  body[data-mode="story"] .sheet [data-block="story"] .sheet-title {
-    font-size: 30px;
-    line-height: 1.1;
+  .sheet :is([data-block="story"], [data-block="item"]) .sheet-title {
+    font-size: 36px;
+    line-height: 1.05;
+    overflow-wrap: anywhere;
   }
 }
 

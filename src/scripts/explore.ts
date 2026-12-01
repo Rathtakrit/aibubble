@@ -790,9 +790,8 @@ function goToChapter(index: number, chapterStep = false): void {
   day = chapter.date;
   resetZoom();
   render(false, chapterStep);
-  // A chapter opens at its first line: on the phone the sheet scrolls back to the top, and on a
-  // desktop page that has grown past the window, the page scrolls back to the chapter's kicker.
-  for (const panel of document.querySelectorAll<HTMLElement>("[data-sheet]")) {
+  // Start the chapter at its first line, whether the text or the desktop page scrolls.
+  for (const panel of document.querySelectorAll<HTMLElement>('[data-sheet], .sheet > [data-block="story"]')) {
     panel.scrollTop = 0;
   }
   const column = document.querySelector<HTMLElement>(".story-column");
@@ -1482,6 +1481,8 @@ function sizeMapBubble(): void {
   if (desktopLayout.matches) return;
   const map = phoneMap.getBoundingClientRect();
   const top = mapTop.getBoundingClientRect().bottom - map.top;
+  // The story sheet and map both account for the actual tab row height, including wrapping.
+  mapSheet.style.setProperty("--map-top-bottom", `${top}px`);
   const bottom = mapSheet.getBoundingClientRect().top - map.top;
   const size = Math.max(0, Math.min(560, map.width - 24, bottom - top - 24));
   mapBubble.style.width = `${size}px`;
