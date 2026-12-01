@@ -1178,11 +1178,15 @@ body[data-mode="explore"] .timeline-controls [data-action="story-explore"] { dis
 .timeline-label {
   position: absolute;
   width: max-content;
-  max-width: 120px;
+  max-width: min(120px, var(--label-span, 120px));
   font-size: 13px;
   line-height: 14px;
   color: var(--ink-2);
   pointer-events: none;
+}
+
+.timeline-inner:has(> .timeline-burst:not([data-outside="true"])) .timeline-label[data-timeline-id] {
+  overflow-wrap: anywhere;
 }
 
 .timeline-label[data-row="0"] {
@@ -1213,7 +1217,7 @@ body[data-mode="explore"] .timeline-controls [data-action="story-explore"] { dis
 
 body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-timeline-id] {
   visibility: visible;
-  max-width: min(320px, 100%);
+  max-width: min(320px, var(--label-span, 100%));
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

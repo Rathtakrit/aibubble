@@ -323,6 +323,21 @@ test("label boxes stay eight pixels apart and clear the reserved flag", () => {
   }
 });
 
+test("labels shift into their own spans on either side of the burst line", () => {
+  const left = { left: 0, right: 141 };
+  const right = { left: 159, right: 320 };
+  const placed = placeLabels([
+    { id: "before", percent: 40, width: 120, span: left },
+    { id: "after", percent: 55, width: 120, span: right },
+    { id: "too-wide", percent: 60, width: 180, span: right },
+  ], 320);
+
+  // Date anchors are 128px and 176px. The two boxes end at 141px and start at 159px.
+  assert.deepEqual(placed.get("before"), { side: "above", row: 0, align: "end", shift: 13 });
+  assert.deepEqual(placed.get("after"), { side: "below", row: 0, align: "start", shift: -17 });
+  assert.equal(placed.has("too-wide"), false);
+});
+
 test("labels alternate sides and use the second height before hiding", () => {
   const placed = placeLabels(
     [

@@ -1408,7 +1408,7 @@ function placeTimelineDots(inner: HTMLElement): void {
   });
 }
 
-// Measure wrapped titles and reserve the flag before trying either row.
+// Measure wrapped titles and keep them clear of the flag and the burst line.
 function placeTimelineLabels(): void {
   const inner = document.querySelector<HTMLElement>("[data-timeline]");
   if (!inner?.clientWidth) return;
@@ -1418,19 +1418,35 @@ function placeTimelineLabels(): void {
   const labels = Array.from(inner.querySelectorAll<HTMLElement>(story
     ? "[data-story-label]"
     : '[data-timeline-id]:not([data-outside="true"])'));
-  for (const label of labels) {
+  const bounds = inner.getBoundingClientRect();
+  const burstLine = inner.querySelector<HTMLElement>(".timeline-burst")?.getBoundingClientRect();
+  const spans = burstLine?.width && burstLine.height ? {
+    left: { left: 0, right: Math.max(0, burstLine.left - bounds.left - 8) },
+    right: { left: Math.min(bounds.width, burstLine.right - bounds.left + 8), right: bounds.width },
+  } : null;
+  const anchors = labels.map((label) => {
     label.hidden = story
       ? !!currentChapter && label.textContent?.trim() === currentChapter.title
       : label.dataset.timelineId === selected;
-  }
+    const percent = Number.parseFloat(label.style.left);
+    if (!spans) {
+      label.style.removeProperty("--label-span");
+      return { percent };
+    }
+    const x = percent / 100 * bounds.width;
+    // Keep labels on their date's side; a date at the marker uses the roomier side.
+    const span = x <= spans.left.right ? spans.left : x >= spans.right.left ? spans.right
+      : spans.left.right >= spans.right.right - spans.right.left ? spans.left : spans.right;
+    label.style.setProperty("--label-span", `${span.right - span.left}px`);
+    return { percent, span };
+  });
 
   const boxes = labels.flatMap((label, index) => {
     const { width, height } = label.getBoundingClientRect();
     return width > 0 && height > 0 && height <= 28 ? [{
-      id: String(index), percent: Number.parseFloat(label.style.left), width, height,
+      id: String(index), ...anchors[index], width, height,
     }] : [];
   });
-  const bounds = inner.getBoundingClientRect();
   const reserved: LabelRect[] = [];
   for (const element of inner.querySelectorAll("[data-current-flag], [data-timeline-current]")) {
     const { left, right, top, bottom } = element.getBoundingClientRect();

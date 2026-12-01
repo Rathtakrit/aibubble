@@ -479,6 +479,55 @@ test('Labels', async ({ page }) => {
   }
 });
 
+test('Explore news labels clear the burst day marker', async ({ page, isMobile }) => {
+  const aiAnchor = ai.find(item => item.date === '2023-10-17')!;
+  const sizes = isMobile ? [[390, 844], [360, 780]] : [[1440, 900]];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    for (const [name, path] of [
+      ['Housing', '/past/housing/?date=2008-09-16'],
+      ['AI', `/?date=${aiAnchor.date}`],
+    ]) {
+      await test.step(`${name} at ${width}x${height}`, async () => {
+        await open(page, path);
+        await page.evaluate(() => document.fonts.ready.then(() => null));
+        await frame(page);
+
+        const rail = timeline(page).locator('[data-timeline]');
+        const burst = rail.locator('.timeline-burst:visible');
+        const hasBurst = await burst.isVisible();
+        if (name === 'Housing') expect(hasBurst, 'The dotted burst line stays visible').toBe(true);
+        // If there is no burst day, check against the solid current-day marker instead.
+        const mark = await box(hasBurst ? burst : rail.locator('[data-timeline-current]'), 'Visible marker');
+        const railBox = await box(rail, 'Timeline rail');
+        if (hasBurst) {
+          await expect(burst).toHaveCSS('border-left-style', 'dotted');
+          expect(mark.width).toBeGreaterThan(0);
+          expect(mark.height).toBe(railBox.height);
+        }
+        const labels = await rail.locator('.timeline-label[data-timeline-id]:visible').evaluateAll(elements =>
+          elements.filter(el => el.checkVisibility({ visibilityProperty: true })).map(el => {
+            const { left, top, right, bottom } = el.getBoundingClientRect();
+            return { text: el.textContent?.trim(), left, top, right, bottom };
+          }));
+        const near = railBox.width / 4;
+        expect(labels.some(label => label.left < mark.x + near && label.right > mark.x - near),
+          'At least one visible news label is near the marker').toBe(true);
+        if (name === 'Housing') {
+          const axis = await box(rail.locator('.timeline-axis'), 'Timeline axis');
+          expect(labels.some(label => label.top >= axis.y + axis.height),
+            'At least one news label remains visible below the axis').toBe(true);
+        }
+        for (const label of labels) {
+          const intersects = label.left < mark.x + mark.width && label.right > mark.x &&
+            label.top < mark.y + mark.height && label.bottom > mark.y;
+          expect.soft(intersects, `Marker intersects "${label.text}"`).toBe(false);
+        }
+      });
+    }
+  }
+});
+
 async function laterMotion(page: Page, phone: boolean, ms: number) {
   // At the end the zoom window cannot advance, so Later must change the handle's position.
   const last = ai.at(-1)!;
