@@ -39,6 +39,11 @@ export function snapToItemDateRange(date: string, firstItemDate: string, lastIte
   return date;
 }
 
+// The line ends on the later of the data's last day and the latest chapter date.
+export function timelineEndDay(dataLastDay: string, chapterDates: readonly string[]): string {
+  return chapterDates.reduce((last, date) => date > last ? date : last, dataLastDay);
+}
+
 // --- the day scale: busy months get more room, empty ones less ---
 
 // Every dot on the line, split by the colour it is drawn in: a red key date earns its month more
@@ -102,8 +107,8 @@ function monthSpans(lastDate: string, dots: ScaleDots): MonthSpan[] {
   return spans;
 }
 
-export type TimelineScale = {
-  // 0% on the set's first day, 100% on the last day of the data, with busy months given more room.
+type TimelineScale = {
+  // 0% on the set's first day, 100% on the timeline's last day, with busy months given more room.
   percentOf(date: string): number;
   // The day nearest that place on the line, as YYYY-MM-DD.
   dateOf(percent: number): string;
@@ -205,7 +210,7 @@ export function siteName(url: string): string {
   }
 }
 
-// The publisher's own name for each host the news and deals cite, without www.
+// Short publisher names for the hosts cited by news, deals and chapters, without www.
 const PUBLISHERS: Record<string, string> = {
   "techcrunch.com": "TechCrunch",
   "anthropic.com": "Anthropic",
@@ -242,6 +247,25 @@ const PUBLISHERS: Record<string, string> = {
   "euronews.com": "Euronews",
   "pbs.org": "PBS",
   "cbsnews.com": "CBS News",
+  "abcnews.com": "ABC News",
+  "about.fb.com": "Meta",
+  "cnet.com": "CNET",
+  "edn.com": "EDN",
+  "eweek.com": "eWeek",
+  "federalreserve.gov": "Federal Reserve",
+  "federalreservehistory.org": "Fed History",
+  "fraser.stlouisfed.org": "FRASER",
+  "goldmansachs.com": "Goldman Sachs",
+  "govinfo.gov": "GovInfo",
+  "home.treasury.gov": "US Treasury",
+  "kansascityfed.org": "Kansas City Fed",
+  "latimes.com": "LA Times",
+  "news.bbc.co.uk": "BBC",
+  "news.microsoft.com": "Microsoft",
+  "newyorkfed.org": "New York Fed",
+  "press.spglobal.com": "S&P Global",
+  "theverge.com": "The Verge",
+  "wired.com": "WIRED",
 };
 
 // "Forbes" from "https://www.forbes.com/...", and the host itself when the name is not known.
@@ -253,7 +277,7 @@ export function publisherName(url: string): string {
   }
 }
 
-export type Dated = { id: string; date: string };
+type Dated = { id: string; date: string };
 
 // Oldest first. Two items on the same day keep a steady order by id, so Earlier and Later
 // always walk the same way.
@@ -286,7 +310,7 @@ export function neighbour<T extends Dated>(items: readonly T[], id: string, step
 }
 
 // Which pill a news item shows: "science", "money", or the id of the deal kind it belongs to.
-export type PillKind = "science" | "money" | Deal["kind"];
+type PillKind = "science" | "money" | Deal["kind"];
 
 // The names a pill can carry live in data.ts: Science and Money are fixed, and a deal kind takes
 // the active set's own name (see pillLabel there).
@@ -305,7 +329,14 @@ export function pillKind(item: Pick<NewsItem, "date" | "players" | "kind">, deal
 
 // --- timeline labels: alternate sides, with two heights on each side ---
 
-export type LabelBox = { id: string; percent: number; width: number; height?: number };
+export type LabelBox = {
+  id: string;
+  percent: number;
+  width: number;
+  height?: number;
+  // The portion of the rail available to this label when a burst line divides it.
+  span?: { left: number; right: number };
+};
 export type LabelRect = { left: number; right: number; top: number; bottom: number };
 
 type LabelBands = {
@@ -316,7 +347,7 @@ type LabelBands = {
   reserved: readonly LabelRect[];
 };
 
-export type LabelPlacement = {
+type LabelPlacement = {
   side: "above" | "below";
   // 0 is nearest the line, 1 is further away on the same side.
   row: 0 | 1;
@@ -344,11 +375,13 @@ export function placeLabels(
     const width = Math.min(box.width, containerWidth);
     const height = box.height ?? 28;
     const middle = (box.percent / 100) * containerWidth;
-    // A label that would run off an end of the line is lined up with that end instead.
+    const span = box.span ?? { left: 0, right: containerWidth };
+    if (width > span.right - span.left) continue;
+    // A label that would run off an end of its span is lined up with that end instead.
     const align: LabelPlacement["align"] =
-      middle - width / 2 < 0 ? "start" : middle + width / 2 > containerWidth ? "end" : "center";
+      middle - width / 2 < span.left ? "start" : middle + width / 2 > span.right ? "end" : "center";
     const alignedLeft = align === "start" ? middle : align === "end" ? middle - width : middle - width / 2;
-    const left = clamp(0, middle - width / 2, containerWidth - width);
+    const left = clamp(span.left, middle - width / 2, span.right - width);
     const right = left + width;
 
     for (const row of [0, 1] as const) {

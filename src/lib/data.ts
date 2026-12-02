@@ -14,7 +14,7 @@ import housingNewsJson from "../../data/past/housing/news.json" with { type: "js
 import housingMetaJson from "../../data/past/housing/meta.json" with { type: "json" };
 import { setFirstDay } from "./timeline.ts";
 
-export type DataStatus = "sample" | "draft" | "approved";
+type DataStatus = "sample" | "draft" | "approved";
 
 export type Company = {
   id: string;
@@ -67,20 +67,17 @@ export type NewsItem = {
 };
 
 // One kind of money line: the id the data uses and the plain name the page shows.
-export type DealKind = { id: string; label: string };
+type DealKind = { id: string; label: string };
 
 export type DatasetId = "ai" | "dotcom" | "housing";
 
 // The shape of a past folder's meta.json: what the folder holds and the days it covers.
 type Burst = { date: string; source: string };
-type MetaFile = { title: string; first_day: string; last_day: string; kinds: DealKind[]; burst?: Burst };
+type MetaFile = { first_day: string; last_day: string; kinds: DealKind[]; burst?: Burst };
 
-// One data set: the four files, the words the page needs, and the days it covers.
+// One data set: its four files, deal kinds, and date range.
 type Dataset = {
   id: DatasetId;
-  // What the page calls the set in its kicker: "AI" for the AI bubble, which has always
-  // said so, and the set's own title for a past one.
-  title: string;
   status: DataStatus;
   companies: Company[];
   values: ValuePoint[];
@@ -116,7 +113,6 @@ const HOUSING_META = housingMetaJson as MetaFile;
 const DATASETS: Record<DatasetId, Dataset> = {
   ai: {
     id: "ai",
-    title: "AI",
     status: aiCompaniesJson.status as DataStatus,
     companies: companiesOf(aiCompaniesJson),
     values: aiValuesJson.items as unknown as ValuePoint[],
@@ -133,7 +129,6 @@ const DATASETS: Record<DatasetId, Dataset> = {
   },
   dotcom: {
     id: "dotcom",
-    title: DOTCOM_META.title,
     status: dotcomCompaniesJson.status as DataStatus,
     companies: companiesOf(dotcomCompaniesJson),
     values: dotcomValuesJson.items as unknown as ValuePoint[],
@@ -146,7 +141,6 @@ const DATASETS: Record<DatasetId, Dataset> = {
   },
   housing: {
     id: "housing",
-    title: HOUSING_META.title,
     status: housingCompaniesJson.status as DataStatus,
     companies: companiesOf(housingCompaniesJson),
     values: housingValuesJson.items as unknown as ValuePoint[],
@@ -174,7 +168,6 @@ export let LAST_DAY: string = DATASETS.ai.lastDay ?? latestDateOf(DATASETS.ai);
 
 // Makes one data set active for everything that follows. The day scale starts on its first day
 // too (see FIRST_DAY in timeline.ts).
-// shortcut: one data set is active at a time; pass the data set through when two must show on one page
 export function useDataset(id: DatasetId): void {
   const set = DATASETS[id];
   datasetId = set.id;

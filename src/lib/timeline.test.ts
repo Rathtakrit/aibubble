@@ -1,4 +1,6 @@
-// Small made-up inputs, passed in as arguments, so these tests do not depend on the data files.
+// Most tests use small made-up inputs; publisher coverage uses the chapter files.
+// @ts-expect-error node:fs has no types in this repo
+import { readdirSync, readFileSync } from "node:fs";
 // @ts-expect-error node:test has no types in this repo
 import test from "node:test";
 // @ts-expect-error node:assert has no types in this repo
@@ -15,12 +17,14 @@ import {
   publisherName,
   siteName,
   snapToItemDateRange,
+  timelineEndDay,
   timelineScale,
   timelineStrip,
   timelineWindow,
   windowPercent,
   windowPlace,
 } from "./timeline.ts";
+import { parseChapter } from "./story.ts";
 
 const source = "https://example.com/sample";
 const last = "2026-11-12";
@@ -74,6 +78,12 @@ test("dates outside the news range snap to the first or last item", () => {
   for (const date of [first, "2003-03-05", last]) {
     assert.equal(snapToItemDateRange(date, first, last), date);
   }
+});
+
+test("the timeline ends on the latest data or chapter day", () => {
+  assert.equal(timelineEndDay(last, ["2026-11-23", "2026-11-20"]), "2026-11-23");
+  assert.equal(timelineEndDay(last, ["2026-11-10", "2026-11-11"]), last);
+  assert.equal(timelineEndDay(last, []), last);
 });
 
 test("the whole-range strip maps dates and a zoom bracket in calendar time", () => {
@@ -208,6 +218,21 @@ test("the source line shows the publisher's name, or the host when unknown", () 
   assert.equal(publisherName("not a web address"), "not a web address");
 });
 
+test("every chapter source has a short publisher name", () => {
+  for (const dir of ["", "dotcom/", "housing/"]) {
+    const folder = new URL(`../../docs/story/${dir}`, import.meta.url);
+    const files = readdirSync(folder).filter((file: string) => /^\d{2}-.*\.md$/.test(file));
+    assert.ok(files.length > 0, `No chapters in ${folder.pathname}`);
+    for (const file of files) {
+      const chapter = parseChapter(file, readFileSync(new URL(file, folder), "utf8"));
+      assert.ok(chapter.sources.length > 0, `${dir}${file} has no sources`);
+      for (const url of chapter.sources) {
+        assert.notEqual(publisherName(url), siteName(url), `${dir}${file}: no publisher name for ${url}`);
+      }
+    }
+  }
+});
+
 test("items come out oldest first, same-day items by id", () => {
   assert.deepEqual(
     inDateOrder(items).map((item) => item.id),
@@ -296,6 +321,21 @@ test("label boxes stay eight pixels apart and clear the reserved flag", () => {
     }
     occupied.push(rect);
   }
+});
+
+test("labels shift into their own spans on either side of the burst line", () => {
+  const left = { left: 0, right: 141 };
+  const right = { left: 159, right: 320 };
+  const placed = placeLabels([
+    { id: "before", percent: 40, width: 120, span: left },
+    { id: "after", percent: 55, width: 120, span: right },
+    { id: "too-wide", percent: 60, width: 180, span: right },
+  ], 320);
+
+  // Date anchors are 128px and 176px. The two boxes end at 141px and start at 159px.
+  assert.deepEqual(placed.get("before"), { side: "above", row: 0, align: "end", shift: 13 });
+  assert.deepEqual(placed.get("after"), { side: "below", row: 0, align: "start", shift: -17 });
+  assert.equal(placed.has("too-wide"), false);
 });
 
 test("labels alternate sides and use the second height before hiding", () => {

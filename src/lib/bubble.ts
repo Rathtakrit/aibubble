@@ -15,10 +15,9 @@ import type { Pan, PeakDay } from "./camera.ts";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const CLIP_ID = "aibubble-clip";
 
-// How long the bubbles take to glide to a new day, and how long a company takes to fade in
-// or out (the fade is the stylesheet's 700ms opacity transition; this is how long we keep a
-// leaving company's element before removing it).
-const GLIDE_MS = 500;
+// How long the bubbles and camera take to move to a new day.
+const MOVE_MS = 900;
+// Keep a leaving company's element until the stylesheet's 700ms fade finishes.
 const FADE_MS = 700;
 
 // Opacity of a faint money line, and of a bubble that is not a player of the chosen item.
@@ -49,9 +48,9 @@ function fixed(value: number): string {
   return value.toFixed(3);
 }
 
-// Ease in-out, so a bubble starts and stops gently.
+// Start and stop gently, like the camera.
 function ease(t: number): number {
-  return t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) * (-2 * t + 2)) / 2;
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 type BubbleNode = {
@@ -64,6 +63,7 @@ type BubbleNode = {
   logoRect: SVGRectElement;
   logoText: SVGTextElement;
   name: SVGTextElement;
+  outsideName: SVGTextElement;
   value: SVGTextElement;
 };
 
@@ -103,6 +103,7 @@ type LiveArrow = {
 type Drawing = {
   bubbles: Map<string, LiveBubble>;
   arrows: Map<string, LiveArrow>;
+  scene: SVGGElement;
   zoom: number;
   pixelsPerUnit: number;
   day: string;
@@ -373,12 +374,15 @@ function createBubbleNode(bubble: Bubble): BubbleNode {
 
   const name = el<SVGTextElement>("text");
   name.setAttribute("class", "bubble-name");
-  name.style.fill = "var(--ink)";
-  name.style.fontFamily = "var(--font-sans)";
-  name.style.fontWeight = "600";
   name.setAttribute("text-anchor", "middle");
   name.setAttribute("dominant-baseline", "central");
   group.appendChild(name);
+
+  const outsideName = el<SVGTextElement>("text");
+  outsideName.setAttribute("class", "bubble-outside-name");
+  outsideName.setAttribute("aria-hidden", "true");
+  outsideName.style.display = "none";
+  group.appendChild(outsideName);
 
   const value = el<SVGTextElement>("text");
   value.setAttribute("class", "bubble-value");
@@ -388,18 +392,14 @@ function createBubbleNode(bubble: Bubble): BubbleNode {
   value.setAttribute("dominant-baseline", "central");
   group.appendChild(value);
 
-  return { group, title, hit, focusRing, circle, logo, logoRect, logoText, name, value };
+  return { group, title, hit, focusRing, circle, logo, logoRect, logoText, name, outsideName, value };
 }
 
-// Paints one bubble where it is right now: circle, dashed group edge, logo slot, labels.
-function paintBubble(live: LiveBubble, drawing: Drawing): void {
+// Paints one bubble where it is right now and reports whether it needs an outside name.
+function paintBubble(live: LiveBubble, drawing: Drawing, ringed: boolean): boolean {
   const { node, bubble, x, y, r } = live;
   const { title, hit, focusRing, circle, logo, logoRect, logoText, name, value } = node;
   const isGroup = bubble.kind === "group";
-  const isPlayer = drawing.players.has(bubble.id);
-  // With a company panel open, only that company's bubble is ringed; with an item open, every
-  // one of its players is.
-  const ringed = drawing.focus === null ? isPlayer : drawing.focus === bubble.id;
   const zoom = drawing.zoom;
 
   hit.setAttribute("cx", fixed(x));
@@ -546,6 +546,58 @@ function paintBubble(live: LiveBubble, drawing: Drawing): void {
     value.style.fontSize = `${fixed(valueSize)}px`;
     value.textContent = formatValue(bubble.value);
   }
+  if (ringed && !showName && !live.leaving) return true;
+  node.outsideName.style.display = "none";
+  return false;
+}
+
+type LabelBox = { left: number; right: number; top: number; bottom: number };
+
+function paintOutsideNames(drawing: Drawing, candidates: LiveBubble[], ringed: LiveBubble[]): void {
+  if (candidates.length === 0) return;
+  // Use the current camera transform, not its destination, while it glides.
+  const transform = getComputedStyle(drawing.scene).transform;
+  const camera = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
+  const px = 1 / (camera.a * drawing.pixelsPerUnit);
+  const frameX = (FRAME.cx - camera.e) / camera.a;
+  const frameY = (FRAME.cy - camera.f) / camera.a;
+  const frameRadius = FRAME.radius / camera.a - px;
+  const placed: LabelBox[] = [];
+
+  // Stable order regardless of which day the reader came from.
+  candidates.sort((a, b) => a.bubble.id < b.bubble.id ? -1 : 1);
+  for (const { node: { outsideName }, bubble, x, y, r } of candidates) {
+    outsideName.style.display = "";
+    outsideName.style.fontSize = `${13 * px}px`;
+    outsideName.textContent = bubble.name;
+    outsideName.setAttribute("x", "0");
+    outsideName.setAttribute("y", "0");
+    const bounds = outsideName.getBBox();
+    const top = y - bounds.height / 2;
+    const bottom = top + bounds.height;
+    const gap = r + 5 * px;
+    let position: LabelBox | undefined;
+    for (const left of [x + gap, x - gap - bounds.width]) {
+      const right = left + bounds.width;
+      // Checking the farthest corner keeps the entire label inside the round clip.
+      if (Math.hypot(Math.max(Math.abs(left - frameX), Math.abs(right - frameX)),
+        Math.max(Math.abs(top - frameY), Math.abs(bottom - frameY))) > frameRadius) continue;
+      if (placed.some(box => left < box.right + px && right > box.left - px &&
+        top < box.bottom + px && bottom > box.top - px)) continue;
+      if (ringed.some(other => Math.hypot(
+        other.x - clamp(left, other.x, right), other.y - clamp(top, other.y, bottom),
+      ) <= other.r + 2 * px)) continue;
+      position = { left, right, top, bottom };
+      break;
+    }
+    if (position) {
+      outsideName.setAttribute("x", String(position.left - bounds.x));
+      outsideName.setAttribute("y", String(top - bounds.y));
+      placed.push(position);
+    } else {
+      outsideName.style.display = "none";
+    }
+  }
 }
 
 function createArrowNode(): ArrowNode {
@@ -568,9 +620,7 @@ function createArrowNode(): ArrowNode {
   return { group, shaft, head };
 }
 
-// The look of one arrow: a pale thin line for the everyday view, or its kind colour and
-// small arrowhead when both ends are players of the chosen item. With a company panel open,
-// every line that touches that company is drawn that way instead.
+// A strong line uses its kind colour and a small arrowhead; the rest are pale and thin.
 function styleArrow(live: LiveArrow): void {
   const strong = live.strong;
   const colour = `var(--${kindColour(live.arrow.kind)})`;
@@ -620,13 +670,22 @@ function paintArrows(drawing: Drawing): void {
 function paintAll(drawing: Drawing): void {
   drawing.realRing.setAttribute("r", fixed(drawing.ringRadius));
   drawing.realRing.setAttribute("cy", fixed(FRAME.cy));
-  for (const live of drawing.bubbles.values()) paintBubble(live, drawing);
+  const ringed: LiveBubble[] = [];
+  const candidates: LiveBubble[] = [];
+  for (const live of drawing.bubbles.values()) {
+    // An open company panel rings only its company; an open item rings all its players.
+    const id = live.bubble.id;
+    const hasRing = drawing.focus === null ? drawing.players.has(id) : drawing.focus === id;
+    if (hasRing) ringed.push(live);
+    if (paintBubble(live, drawing, hasRing)) candidates.push(live);
+  }
+  paintOutsideNames(drawing, candidates, ringed);
   paintArrows(drawing);
 }
 
 // One frame of the glide: ease every bubble to its new place, then redraw the lines.
 function step(drawing: Drawing, now: number): void {
-  const t = Math.min(1, Math.max(0, (now - drawing.startedAt) / GLIDE_MS));
+  const t = Math.min(1, Math.max(0, (now - drawing.startedAt) / MOVE_MS));
   const e = ease(t);
   drawing.ringRadius = drawing.fromRingRadius + (drawing.toRingRadius - drawing.fromRingRadius) * e;
   for (const live of drawing.bubbles.values()) {
@@ -747,18 +806,24 @@ function opacityOf(live: LiveBubble, drawing: Drawing): string {
   return drawing.dim && !drawing.players.has(live.bubble.id) ? DIM : "1";
 }
 
-function updateArrows(drawing: Drawing, layer: SVGGElement, arrows: Arrow[]): void {
+function updateArrows(
+  drawing: Drawing,
+  layer: SVGGElement,
+  arrows: Arrow[],
+  strongArrows?: ReadonlySet<string>,
+): void {
   const seen = new Set<string>();
   for (const arrow of arrows) {
     const key = `${arrow.from}|${arrow.to}|${arrow.kind}`;
     seen.add(key);
-    const strong =
+    const strong = strongArrows?.has(key) ?? (
       drawing.focus !== null
         ? arrow.from === drawing.focus || arrow.to === drawing.focus
-        : drawing.dim && drawing.players.has(arrow.from) && drawing.players.has(arrow.to);
-    // The everyday view draws one pale line per pair; a chosen item draws every line of
-    // its own pairs in full.
-    const visible = strong || arrow.pairFirst;
+        : drawing.dim && drawing.players.has(arrow.from) && drawing.players.has(arrow.to)
+    );
+    // Explore and chapters without links keep one pale line per pair. With explicit chapter
+    // links, every other arrow is drawn faint, including additional arrows within a pair.
+    const visible = strongArrows !== undefined || strong || arrow.pairFirst;
     const live = drawing.arrows.get(key);
     if (!live) {
       const node = createArrowNode();
@@ -801,12 +866,14 @@ function ariaLabel(date: string, bubbles: Bubble[]): string {
 // The camera glides to its new place, unless the visitor asked for reduced motion.
 function cameraTransition(): string {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return reduced ? "none" : "transform 900ms cubic-bezier(0.65, 0, 0.35, 1)";
+  return reduced ? "none" : `transform ${MOVE_MS}ms cubic-bezier(0.65, 0, 0.35, 1)`;
 }
 
-export type BubbleOptions = {
-  // The players of the current item: the companies the camera flies to.
+type BubbleOptions = {
+  // The players to mark with rings while fading the other companies.
   players?: string[];
+  // The companies the camera fits; defaults to the marked players.
+  cameraPlayers?: string[];
   // The company whose panel is open: it keeps a ring, its own money lines stay strong and the
   // companies it has no deal with fade back.
   focus?: string;
@@ -819,6 +886,8 @@ export type BubbleOptions = {
   peak?: PeakDay;
   changeFromPeak?: string;
   immediate?: boolean;
+  // The chapter's eligible money lines, keyed by "from|to|kind"; overrides player lighting.
+  strongArrows?: ReadonlySet<string>;
 };
 
 // The zoom control's 1x is the whole view, even when the peak fit has already scaled the scene.
@@ -847,7 +916,7 @@ export function renderBubble(
       : null;
   const manual = options.manual ?? 1;
   const peakBubbles = options.peak ? bubblesForDate(options.peak.date) : undefined;
-  const view = dayView(bubbles, options.players ?? [], manual, date, options.burstDate, peakBubbles);
+  const view = dayView(bubbles, options.cameraPlayers ?? options.players ?? [], manual, date, options.burstDate, peakBubbles);
   // Where the camera looks once the reader's drag is applied; clamped so the content stays
   // inside the round frame.
   const noPan = { dx: 0, dy: 0 };
@@ -903,6 +972,7 @@ export function renderBubble(
     drawing = {
       bubbles: new Map(),
       arrows: new Map(),
+      scene,
       realRing,
       ringRadius: FRAME.radius,
       fromRingRadius: FRAME.radius,
@@ -940,7 +1010,7 @@ export function renderBubble(
   drawing.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   updateBubbles(drawing, bubbleLayer, bubbles);
-  updateArrows(drawing, arrowLayer, arrows);
+  updateArrows(drawing, arrowLayer, arrows, options.strongArrows);
   glide(drawing);
 
 }
