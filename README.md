@@ -5,7 +5,7 @@
 The site was created with the sole purpose of visualizing three economic bubbles: AI, Dot-com, and Housing. It shows how each story connects and ties together in a simple way.
 
 
-**See it live:** https://will-it-pop.rathtakrit.workers.dev
+**See it live:** https://bubble.rathtakrit.com
 
 
 
