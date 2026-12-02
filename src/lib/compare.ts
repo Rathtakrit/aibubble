@@ -82,7 +82,7 @@ export function comparisonLine(a: number, b: number): string {
   return `A is ${Math.round(Math.abs(percent))}% ${percent > 0 ? "bigger" : "smaller"} than B`;
 }
 
-export type SideChange = { total: number; change: number | null };
+type SideChange = { total: number; change: number | null };
 
 // The Change mode sentence: each side measured against its own Start, never against the
 // other side. A Start of zero has no percentage, and says so.

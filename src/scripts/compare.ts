@@ -36,10 +36,9 @@ if (root) {
   phone.addEventListener("change", syncPickers);
   syncPickers();
   let measure = "size";
-  // The browser tab's own storage: coming back to Compare in the same visit puts back the two
-  // picks and the measure. With storage blocked it starts exactly as it does today.
+  // Restore both picks and the measure from this tab; otherwise use the defaults.
   const visitStorage = tabStorage();
-  // The links that stand for a page itself: Story's ?chapter=1 says what it means and is not one.
+  // A tab with an explicit query or fragment keeps its destination.
   const visitLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>(".site-nav a[href], .mode-switch a[href]"))
     .filter((link) => link.search === "" && link.hash === "");
   restoreTabLinks(visitLinks, visitStorage);

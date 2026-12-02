@@ -1,6 +1,5 @@
-// The page's behaviour, Explore and Story (the AI bubble only; a past bubble has no Story):
-// there is one state — the selected day with, optionally, the selected news item or company, or
-// the chapter being read — and everything on the page follows it.
+// Every bubble page shares one state for Explore and Story: the day and any selected news
+// item, company or chapter.
 
 import {
   companies,
@@ -54,7 +53,6 @@ import {
 // The page says which data set it shows; it is chosen before anything is read from the data.
 const requested = document.body.dataset.dataset;
 useDataset(requested === "dotcom" || requested === "housing" ? requested : "ai");
-// A past page has no Story mode: no chapters, and ?chapter= is ignored.
 const isPast = datasetId !== "ai";
 const peak = burst ? peakDay(FIRST_DAY, burst.date, totalForDate) : undefined;
 let layoutsReady = false;
@@ -91,7 +89,7 @@ async function prepareLayouts(): Promise<void> {
 }
 const STORY_ENABLED = document.body.dataset.storyEnabled === "true";
 
-// Explore walks money news only, from the set's first day on; the other news waits for its own tab.
+// Explore walks money news from the set's first day on.
 const ordered = inDateOrder(news.filter((item) => item.kind === "money" && item.date >= FIRST_DAY));
 const byId = new Map(ordered.map((item) => [item.id, item]));
 const dealById = new Map(deals.map((deal) => [deal.id, deal]));
@@ -196,15 +194,6 @@ function drawTimeline(): void {
   if (stripSlider) {
     stripSlider.value = String(Math.round(strip.percentOf(day) * 100));
     stripSlider.setAttribute("aria-valuetext", dayLabel(day));
-  }
-  for (const ends of inner.querySelectorAll<HTMLElement>(".timeline-ends")) {
-    for (const [index, end] of Array.from(ends.children).entries()) {
-      const label = end as HTMLElement;
-      label.dataset.fullEnd ??= label.textContent ?? "";
-      label.textContent = timelineZoomed
-        ? dayLabel(scale.dateOf(index === 0 ? visibleTimeline.start : visibleTimeline.end))
-        : label.dataset.fullEnd;
-    }
   }
   drawTimelineDots(inner, visibleTimeline);
   let current = timelineHandle;
@@ -395,7 +384,7 @@ function isCompanyShown(id: string, date: string): boolean {
 // The companies that the focus button can frame on this day.
 function playersNow(): string[] {
   const chapter = chapterIndex === null ? null : (chapters[chapterIndex] ?? null);
-  // A player the set's data does not have yet (us-government, for one) is skipped.
+  // Skip chapter players missing from this set.
   if (chapter !== null) return chapter.players.filter((id) => companyById.has(id));
   const item = itemId === null ? null : (byId.get(itemId) ?? null);
   if (item !== null) return item.players;
@@ -497,7 +486,7 @@ function render(soon = false, chapterStep = false): void {
     block.hidden = block.dataset.block !== state;
   }
 
-  // The stylesheet follows the mode: Story shows the chapter's dots and hides Explore's masthead.
+  // Story shows chapter dates and hides Explore's news dates and kicker.
   const inStory = storyChapter !== null;
   const atLastChapter = storyAt === chapters.length - 1;
   const nextChapterLabel = atLastChapter ? "Explore any day" : "Next chapter";
@@ -1335,8 +1324,7 @@ function readAddress(): void {
     return;
   }
   if (exploreAddress) {
-    // A day, an item or a company was asked for but is not in the data: show the whole frame
-    // for today.
+    // An invalid Explore address opens the whole frame on the set's last data day.
     itemId = null;
     day = lastDate;
   }
@@ -1345,8 +1333,7 @@ function readAddress(): void {
 restoreTabLinks(compareLinks, visitStorage);
 const savedVisit = readVisit(window.location.pathname, visitStorage);
 readAddress();
-// Back in this tab, the saved address brings back its zoom as well. An address of its own, such
-// as an outside link with ?news=, opens exactly what it says, as today.
+// Restore zoom only when the saved address matches the view just opened.
 if (savedVisit && savedVisit.address === stateAddress()) {
   if (savedVisit.zoom === "focused") {
     resetZoom(true);

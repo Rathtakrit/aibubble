@@ -1,8 +1,8 @@
 # The Bubble
 
 
-**Everyone kept saying about the AI bubble, but have anyone actually see it?**
-The site was created with a sole purpose of visualizing three economic bubbles: AI, Dot-com, and Housing. How each story connects and ties together in a simple way.
+**Everyone kept talking about the AI bubble, but has anyone actually seen it?**
+The site was created with the sole purpose of visualizing three economic bubbles: AI, Dot-com, and Housing. It shows how each story connects and ties together in a simple way.
 
 
 **See it live:** https://will-it-pop.rathtakrit.workers.dev
@@ -14,6 +14,7 @@ The site was created with a sole purpose of visualizing three economic bubbles: 
 | Try| How?|
 |---|---|
 | **Scrub through time** | Drag the timeline, tap a dot or press Earlier / Later to move through the days. The bubble resizes and the news card explains what happened. |
+| **Read a bubble as a story** | Each bubble has a story: AI in 11 chapters, Dot-com in 9 and Housing in 9. Read it chapter by chapter and the map follows along. Start it from a bubble's page. |
 | **Follow the money** | Arrows show investments (blue), cloud deals (orange) and chip deals (teal), each with its source. Tap a company to see its value, its money and its news. |
 | **Compare past bubbles** | The dot-com bubble (burst 10 March 2000) and the housing bubble (burst 15 September 2008) sit beside it as tabs. The Compare tab lays two of them over each other, at their start, peak or today. |
 
@@ -25,7 +26,7 @@ The site was created with a sole purpose of visualizing three economic bubbles: 
 
 
 
-This project is created for fun. Not a financial advice. Do not take anything for granted as there may be mistake.
+This project is created for fun. Not financial advice. Do not take anything for granted as there may be mistakes.
 
 
 ## Where the numbers come from

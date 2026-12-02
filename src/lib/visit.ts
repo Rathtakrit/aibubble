@@ -4,9 +4,9 @@
 // the pages simply start as they do on a first visit.
 
 export type VisitStorage = Pick<Storage, "getItem" | "setItem">;
-export type VisitZoom = "whole" | "focused";
+type VisitZoom = "whole" | "focused";
 
-export type VisitCompare = {
+type VisitCompare = {
   sides: { dataset: string; moment: string }[];
   measure: string;
 };
