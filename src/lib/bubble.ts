@@ -63,6 +63,7 @@ type BubbleNode = {
   logoRect: SVGRectElement;
   logoText: SVGTextElement;
   name: SVGTextElement;
+  outsideName: SVGTextElement;
   value: SVGTextElement;
 };
 
@@ -102,6 +103,7 @@ type LiveArrow = {
 type Drawing = {
   bubbles: Map<string, LiveBubble>;
   arrows: Map<string, LiveArrow>;
+  scene: SVGGElement;
   zoom: number;
   pixelsPerUnit: number;
   day: string;
@@ -372,12 +374,15 @@ function createBubbleNode(bubble: Bubble): BubbleNode {
 
   const name = el<SVGTextElement>("text");
   name.setAttribute("class", "bubble-name");
-  name.style.fill = "var(--ink)";
-  name.style.fontFamily = "var(--font-sans)";
-  name.style.fontWeight = "600";
   name.setAttribute("text-anchor", "middle");
   name.setAttribute("dominant-baseline", "central");
   group.appendChild(name);
+
+  const outsideName = el<SVGTextElement>("text");
+  outsideName.setAttribute("class", "bubble-outside-name");
+  outsideName.setAttribute("aria-hidden", "true");
+  outsideName.style.display = "none";
+  group.appendChild(outsideName);
 
   const value = el<SVGTextElement>("text");
   value.setAttribute("class", "bubble-value");
@@ -387,18 +392,14 @@ function createBubbleNode(bubble: Bubble): BubbleNode {
   value.setAttribute("dominant-baseline", "central");
   group.appendChild(value);
 
-  return { group, title, hit, focusRing, circle, logo, logoRect, logoText, name, value };
+  return { group, title, hit, focusRing, circle, logo, logoRect, logoText, name, outsideName, value };
 }
 
-// Paints one bubble where it is right now: circle, dashed group edge, logo slot, labels.
-function paintBubble(live: LiveBubble, drawing: Drawing): void {
+// Paints one bubble where it is right now and reports whether it needs an outside name.
+function paintBubble(live: LiveBubble, drawing: Drawing, ringed: boolean): boolean {
   const { node, bubble, x, y, r } = live;
   const { title, hit, focusRing, circle, logo, logoRect, logoText, name, value } = node;
   const isGroup = bubble.kind === "group";
-  const isPlayer = drawing.players.has(bubble.id);
-  // With a company panel open, only that company's bubble is ringed; with an item open, every
-  // one of its players is.
-  const ringed = drawing.focus === null ? isPlayer : drawing.focus === bubble.id;
   const zoom = drawing.zoom;
 
   hit.setAttribute("cx", fixed(x));
@@ -545,6 +546,58 @@ function paintBubble(live: LiveBubble, drawing: Drawing): void {
     value.style.fontSize = `${fixed(valueSize)}px`;
     value.textContent = formatValue(bubble.value);
   }
+  if (ringed && !showName && !live.leaving) return true;
+  node.outsideName.style.display = "none";
+  return false;
+}
+
+type LabelBox = { left: number; right: number; top: number; bottom: number };
+
+function paintOutsideNames(drawing: Drawing, candidates: LiveBubble[], ringed: LiveBubble[]): void {
+  if (candidates.length === 0) return;
+  // Use the current camera transform, not its destination, while it glides.
+  const transform = getComputedStyle(drawing.scene).transform;
+  const camera = new DOMMatrixReadOnly(transform === "none" ? undefined : transform);
+  const px = 1 / (camera.a * drawing.pixelsPerUnit);
+  const frameX = (FRAME.cx - camera.e) / camera.a;
+  const frameY = (FRAME.cy - camera.f) / camera.a;
+  const frameRadius = FRAME.radius / camera.a - px;
+  const placed: LabelBox[] = [];
+
+  // Stable order regardless of which day the reader came from.
+  candidates.sort((a, b) => a.bubble.id < b.bubble.id ? -1 : 1);
+  for (const { node: { outsideName }, bubble, x, y, r } of candidates) {
+    outsideName.style.display = "";
+    outsideName.style.fontSize = `${13 * px}px`;
+    outsideName.textContent = bubble.name;
+    outsideName.setAttribute("x", "0");
+    outsideName.setAttribute("y", "0");
+    const bounds = outsideName.getBBox();
+    const top = y - bounds.height / 2;
+    const bottom = top + bounds.height;
+    const gap = r + 5 * px;
+    let position: LabelBox | undefined;
+    for (const left of [x + gap, x - gap - bounds.width]) {
+      const right = left + bounds.width;
+      // Checking the farthest corner keeps the entire label inside the round clip.
+      if (Math.hypot(Math.max(Math.abs(left - frameX), Math.abs(right - frameX)),
+        Math.max(Math.abs(top - frameY), Math.abs(bottom - frameY))) > frameRadius) continue;
+      if (placed.some(box => left < box.right + px && right > box.left - px &&
+        top < box.bottom + px && bottom > box.top - px)) continue;
+      if (ringed.some(other => Math.hypot(
+        other.x - clamp(left, other.x, right), other.y - clamp(top, other.y, bottom),
+      ) <= other.r + 2 * px)) continue;
+      position = { left, right, top, bottom };
+      break;
+    }
+    if (position) {
+      outsideName.setAttribute("x", String(position.left - bounds.x));
+      outsideName.setAttribute("y", String(top - bounds.y));
+      placed.push(position);
+    } else {
+      outsideName.style.display = "none";
+    }
+  }
 }
 
 function createArrowNode(): ArrowNode {
@@ -617,7 +670,16 @@ function paintArrows(drawing: Drawing): void {
 function paintAll(drawing: Drawing): void {
   drawing.realRing.setAttribute("r", fixed(drawing.ringRadius));
   drawing.realRing.setAttribute("cy", fixed(FRAME.cy));
-  for (const live of drawing.bubbles.values()) paintBubble(live, drawing);
+  const ringed: LiveBubble[] = [];
+  const candidates: LiveBubble[] = [];
+  for (const live of drawing.bubbles.values()) {
+    // An open company panel rings only its company; an open item rings all its players.
+    const id = live.bubble.id;
+    const hasRing = drawing.focus === null ? drawing.players.has(id) : drawing.focus === id;
+    if (hasRing) ringed.push(live);
+    if (paintBubble(live, drawing, hasRing)) candidates.push(live);
+  }
+  paintOutsideNames(drawing, candidates, ringed);
   paintArrows(drawing);
 }
 
@@ -910,6 +972,7 @@ export function renderBubble(
     drawing = {
       bubbles: new Map(),
       arrows: new Map(),
+      scene,
       realRing,
       ringRadius: FRAME.radius,
       fromRingRadius: FRAME.radius,
