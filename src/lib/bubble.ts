@@ -869,7 +869,7 @@ function cameraTransition(): string {
   return reduced ? "none" : `transform ${MOVE_MS}ms cubic-bezier(0.65, 0, 0.35, 1)`;
 }
 
-export type BubbleOptions = {
+type BubbleOptions = {
   // The players to mark with rings while fading the other companies.
   players?: string[];
   // The companies the camera fits; defaults to the marked players.

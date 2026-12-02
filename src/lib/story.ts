@@ -14,7 +14,6 @@ export type Chapter = {
   players: string[];
   // Deal ids whose arrows should be lit, from the set's deals.json.
   links: string[];
-  look: string;
   sources: string[];
   // The chapter text, one paragraph per entry, word for word from the file.
   paragraphs: string[];
@@ -65,7 +64,6 @@ export function parseChapter(file: string, source: string): Chapter {
     date: unquote(fields.get("date") ?? ""),
     players: readList(fields.get("players") ?? ""),
     links: readList(fields.get("links") ?? ""),
-    look: unquote(fields.get("look") ?? ""),
     sources: readList(fields.get("sources") ?? ""),
     paragraphs,
   };
@@ -97,9 +95,7 @@ export function chapterProblems(chapters: readonly Chapter[], firstDay = FIRST_C
   return problems;
 }
 
-// Player and link ids the set's data does not have yet, as one line each. They do not stop the
-// build: the page frames and lights only the ids it has, and the unit test prints these as
-// warnings. (us-government, for example, waits for the owner's design.)
+// Missing player and link ids are test warnings, not build errors. The page skips them.
 export function chapterWarnings(
   chapters: readonly Chapter[],
   companyIds: readonly string[],

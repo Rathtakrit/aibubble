@@ -25,7 +25,7 @@ export type Bubble = {
 export type Placed = { x: number; y: number; r: number };
 
 // A quadratic Bezier: start, control point, end.
-export type Curve = {
+type Curve = {
   x1: number;
   y1: number;
   cx: number;

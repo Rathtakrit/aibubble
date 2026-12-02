@@ -487,16 +487,6 @@ body[data-timeline-zoomed="true"] .timeline-dot[data-dot="small"] .dot {
   opacity: 0;
 }
 
-/* Both ends of the line: the first day on the left, today on the right. */
-.timeline-ends {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--ink-2);
-}
-
-/* The toggle shares the camera controls' size, in a strip clear of the day line. */
 .timeline-row {
   display: flex;
   align-items: flex-start;
@@ -507,29 +497,6 @@ body[data-timeline-zoomed="true"] .timeline-dot[data-dot="small"] .dot {
   flex: none;
   width: 100%;
   min-width: 0;
-}
-
-.timeline-start {
-  flex: 0 0 64px;
-  min-width: 64px;
-  height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.timeline-start:hover:not(:disabled) {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.timeline-start:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 body:not([data-timeline-zoomed="true"]) [data-zoom-only="true"],
@@ -841,9 +808,7 @@ body[data-mode="explore"] .story-only {
   display: none;
 }
 
-/* In Story the chapter's own kicker and dots show; the Explore kicker, news dots and news
-   titles step aside so the timeline keeps one set of dots, and the chapter titles take the
-   place of the news titles above it, as Review 1 asks. */
+/* Show the kicker, dates and titles for the current mode only. */
 body[data-mode="story"] .explore-only,
 body[data-mode="story"] .timeline-dot[data-news],
 body[data-mode="story"] .timeline-label[data-timeline-label],
@@ -1185,8 +1150,6 @@ body[data-mode="explore"] .timeline-controls [data-action="story-explore"] { dis
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
-.timeline-inner .timeline-tick, .timeline-inner .timeline-year, .timeline-inner .timeline-ends { display: none; }
-
 .timeline-label {
   position: absolute;
   width: max-content;
@@ -1239,8 +1202,7 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 }
 
 /* The zoomed labels' explicit display must not override the hidden attribute. */
-.timeline-inner .timeline-label[hidden],
-.timeline-inner .timeline-label.is-current {
+.timeline-inner .timeline-label[hidden] {
   display: none !important;
 }
 
@@ -1255,39 +1217,6 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 
 .timeline-label[data-align="end"] {
   transform: translateX(-100%);
-}
-
-.timeline-tick {
-  position: absolute;
-  border-left: 1px solid var(--ink);
-}
-
-.timeline-tick-year {
-  top: 70px;
-  height: 9px;
-}
-
-.timeline-tick-quarter {
-  top: 70px;
-  height: 5px;
-  border-left-color: var(--ink-2);
-}
-
-.timeline-year {
-  position: absolute;
-  top: calc(100px + var(--timeline-extra));
-  transform: translateX(-50%);
-  font-size: 12px;
-  line-height: 14px;
-  color: var(--ink-2);
-}
-
-.timeline-inner .timeline-ends {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(115px + var(--timeline-extra));
-  line-height: 14px;
 }
 
 @media (width < 900px) {
@@ -1364,7 +1293,6 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
   }
 
   .layout-desktop {
-    --timeline-lower: 0px;
     --timeline-extra: 72px;
     display: flex;
     flex-direction: column;
@@ -1605,15 +1533,8 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
   }
 }
 
-/* --- Story on desktop: at least the window's height, never a scroll box inside it --- */
+/* Wide desktop Story fills the window and scrolls the page when needed. */
 
-/* Story fills at least the window, so with a short chapter the timeline sits at its foot as in
-   Explore. The chapter text is never cut into a scroll box of its own: when the kicker, title,
-   text, sources, note, picture line and buttons need more room than the window leaves, the page
-   grows and scrolls instead, so the whole chapter can always be read.
-   The 1048px is where the two columns stop sitting side by side: their sizes (360px and 560px), the
-   gap and the page's side padding add up to that, and below it the columns stack and the page
-   scrolls in Explore too, so Story behaves the same there. */
 @media (min-width: 1048px) {
   .story-column .story-sources .source {
     min-height: 24px;

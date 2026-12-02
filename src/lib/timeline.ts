@@ -107,7 +107,7 @@ function monthSpans(lastDate: string, dots: ScaleDots): MonthSpan[] {
   return spans;
 }
 
-export type TimelineScale = {
+type TimelineScale = {
   // 0% on the set's first day, 100% on the timeline's last day, with busy months given more room.
   percentOf(date: string): number;
   // The day nearest that place on the line, as YYYY-MM-DD.
@@ -277,7 +277,7 @@ export function publisherName(url: string): string {
   }
 }
 
-export type Dated = { id: string; date: string };
+type Dated = { id: string; date: string };
 
 // Oldest first. Two items on the same day keep a steady order by id, so Earlier and Later
 // always walk the same way.
@@ -310,7 +310,7 @@ export function neighbour<T extends Dated>(items: readonly T[], id: string, step
 }
 
 // Which pill a news item shows: "science", "money", or the id of the deal kind it belongs to.
-export type PillKind = "science" | "money" | Deal["kind"];
+type PillKind = "science" | "money" | Deal["kind"];
 
 // The names a pill can carry live in data.ts: Science and Money are fixed, and a deal kind takes
 // the active set's own name (see pillLabel there).
@@ -347,7 +347,7 @@ type LabelBands = {
   reserved: readonly LabelRect[];
 };
 
-export type LabelPlacement = {
+type LabelPlacement = {
   side: "above" | "below";
   // 0 is nearest the line, 1 is further away on the same side.
   row: 0 | 1;

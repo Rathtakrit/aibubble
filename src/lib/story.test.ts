@@ -12,7 +12,6 @@ title: "A sample chapter"
 date: 2023-05-30
 players: [nvidia, openai]
 links: [deal-one, 'deal-two']
-look: "Two bubbles: one line, with an arrow."
 sources: [https://www.example.com/news, "https://example.org/report"]
 ---
 First paragraph, with a comma, a "quote" and an apostrophe's mark.
@@ -27,7 +26,6 @@ test("a chapter reads its front matter and paragraphs", () => {
   assert.equal(parsed.date, "2023-05-30");
   assert.deepEqual(parsed.players, ["nvidia", "openai"]);
   assert.deepEqual(parsed.links, ["deal-one", "deal-two"]);
-  assert.equal(parsed.look, "Two bubbles: one line, with an arrow.");
   assert.deepEqual(parsed.sources, ["https://www.example.com/news", "https://example.org/report"]);
   assert.deepEqual(parsed.paragraphs, [
     'First paragraph, with a comma, a "quote" and an apostrophe\'s mark.',
@@ -36,10 +34,10 @@ test("a chapter reads its front matter and paragraphs", () => {
 });
 
 test("optional picture fields can be absent or empty", () => {
-  const omitted = chapter.replace(/^(?:links|look|sources):.*\n/gm, "");
-  for (const source of [omitted, omitted.replace("---\nFirst", 'links: []\nlook: ""\nsources: []\n---\nFirst')]) {
-    const { links, look, sources } = parseChapter("01-a-sample.md", source);
-    assert.deepEqual({ links, look, sources }, { links: [], look: "", sources: [] });
+  const omitted = chapter.replace(/^(?:links|sources):.*\n/gm, "");
+  for (const source of [omitted, omitted.replace("---\nFirst", 'links: []\nsources: []\n---\nFirst')]) {
+    const { links, sources } = parseChapter("01-a-sample.md", source);
+    assert.deepEqual({ links, sources }, { links: [], sources: [] });
   }
 });
 
@@ -97,8 +95,6 @@ test("a day that is not a calendar day is a problem", () => {
   ]);
 });
 
-// An id the data does not have yet (us-government waits for the owner's design) is skipped on the
-// page, so it is a warning, never a build-stopping problem.
 test("a player or link the data does not have is a warning, not a problem", () => {
   const chapters = orderChapterFiles({
     "/docs/story/01-unknown.md": chapter
@@ -135,7 +131,6 @@ for (const set of sets) {
     const ids = (file: string) => (readJson(`${set.data}/${file}`).items as { id: string }[]).map((row) => row.id);
     for (const warning of chapterWarnings(chapters, ids("companies.json"), ids("deals.json"))) {
       t.diagnostic(`warning: ${set.dir}/${warning}`);
-      console.warn(`warning: ${set.dir}/${warning}`);
     }
   });
 }
