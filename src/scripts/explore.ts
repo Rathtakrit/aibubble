@@ -40,7 +40,6 @@ import {
   pillKind,
   placeLabels,
   publisherName,
-  siteName,
   snapToItemDateRange,
   type LabelRect,
   timelineEndDay,
@@ -129,7 +128,7 @@ let companyId: string | null = null;
 let chapterIndex: number | null = null;
 // The last chapter read, or the first if none has opened yet.
 let storyReturn = 0;
-// Whether "Read the story" has the list of chapters open.
+// Whether "All chapters" has the list of chapters open.
 let storyListOpen = false;
 let fitPlayers = false;
 let manual = 1;
@@ -515,7 +514,7 @@ function render(soon = false, chapterStep = false): void {
 
   if (storyChapter && storyAt !== null) {
     const number = storyAt + 1;
-    setText("story-kicker", `Chapter ${number} of ${chapters.length}`);
+    setText("story-kicker", `Chapter ${number}`);
     setText("story-title", storyChapter.title);
     // The docked sheet's one line: the chapter being read.
     setText("dock-title", storyChapter.title);
@@ -608,9 +607,38 @@ function render(soon = false, chapterStep = false): void {
     button.disabled = at === 0;
   }
 
+  fitDesktopStoryTitle();
   drawBubble(false);
   if (soon) writeAddressSoon();
   else writeAddress();
+}
+
+function fitDesktopStoryTitle(): void {
+  const card = desktop.querySelector<HTMLElement>('[data-block="story"]');
+  if (!card || card.hidden) return;
+  const title = card.querySelector<HTMLElement>('[data-bind="story-title"]')!;
+  title.style.removeProperty("--story-title-size");
+  if (!window.matchMedia("(min-width: 1048px)").matches) return;
+
+  const column = card.parentElement!;
+  const mainStyle = getComputedStyle(column.parentElement!);
+  const available = window.innerHeight - desktop.querySelector(".site-header")!.getBoundingClientRect().height
+    - timeline.getBoundingClientRect().height - parseFloat(mainStyle.paddingTop) - parseFloat(mainStyle.paddingBottom);
+  const kicker = column.querySelector<HTMLElement>('[data-bind="story-kicker"]')!;
+  const kickerHeight = kicker.getBoundingClientRect().height + parseFloat(getComputedStyle(kicker).marginBottom);
+  const titleBudget = available - kickerHeight - (card.getBoundingClientRect().height - title.getBoundingClientRect().height);
+  if (title.getBoundingClientRect().height <= titleBudget) return;
+
+  // Keep the largest whole-pixel size that fits, without clipping long chapters at the floor.
+  let min = 44;
+  let max = Math.floor(parseFloat(getComputedStyle(title).fontSize));
+  while (min < max) {
+    const size = Math.ceil((min + max) / 2);
+    title.style.setProperty("--story-title-size", `${size}px`);
+    if (title.getBoundingClientRect().height <= titleBudget) min = size;
+    else max = size - 1;
+  }
+  title.style.setProperty("--story-title-size", `${min}px`);
 }
 
 function renderStorySources(sources: readonly string[]): void {
@@ -622,20 +650,33 @@ function renderStorySources(sources: readonly string[]): void {
       return [];
     }
   });
+  const names = urls.map((url) => publisherName(url.href));
+  const totals = new Map<string, number>();
+  const seen = new Map<string, number>();
+  for (const name of names) totals.set(name, (totals.get(name) ?? 0) + 1);
+  const labels = names.map((name) => {
+    if (totals.get(name) === 1) return name;
+    const number = (seen.get(name) ?? 0) + 1;
+    seen.set(name, number);
+    return `${name} ${number}`;
+  });
   for (const line of document.querySelectorAll<HTMLElement>("[data-story-sources]")) {
     line.hidden = urls.length === 0;
     line.replaceChildren();
     if (line.hidden) continue;
-    line.append("Sources: ");
+    const label = document.createElement("span");
+    label.className = "story-sources-label";
+    label.textContent = "Sources";
+    line.append(label);
     urls.forEach((url, index) => {
-      const name = siteName(url.href);
+      const name = labels[index];
       const link = document.createElement("a");
       link.className = "source";
       link.href = url.href;
       link.target = "_blank";
       link.rel = "noopener";
       link.setAttribute("aria-label", `Source: ${name}, opens in a new tab`);
-      link.textContent = name;
+      link.textContent = `${name} ↗`;
       if (index > 0) line.append(" · ");
       line.append(link);
     });
@@ -749,9 +790,8 @@ function goToChapter(index: number, chapterStep = false): void {
   day = chapter.date;
   resetZoom();
   render(false, chapterStep);
-  // A chapter opens at its first line: on the phone the sheet scrolls back to the top, and on a
-  // desktop page that has grown past the window, the page scrolls back to the chapter's kicker.
-  for (const panel of document.querySelectorAll<HTMLElement>("[data-sheet]")) {
+  // Start the chapter at its first line, whether the text or the desktop page scrolls.
+  for (const panel of document.querySelectorAll<HTMLElement>('[data-sheet], .sheet > [data-block="story"]')) {
     panel.scrollTop = 0;
   }
   const column = document.querySelector<HTMLElement>(".story-column");
@@ -1424,7 +1464,11 @@ desktopLayout.addEventListener("change", mountTimeline);
 window.addEventListener("resize", drawTimeline);
 const timelineInner = document.querySelector<HTMLElement>("[data-timeline]");
 if (timelineInner) new ResizeObserver(drawTimeline).observe(timelineInner);
-document.fonts.ready.then(drawTimeline, () => {});
+window.addEventListener("resize", fitDesktopStoryTitle);
+document.fonts.ready.then(() => {
+  drawTimeline();
+  fitDesktopStoryTitle();
+}, () => {});
 
 // Keep the phone's map square below the tabs and above the sheet, even when the tabs wrap
 // or the sheet changes height. Desktop has its own map.
@@ -1437,6 +1481,8 @@ function sizeMapBubble(): void {
   if (desktopLayout.matches) return;
   const map = phoneMap.getBoundingClientRect();
   const top = mapTop.getBoundingClientRect().bottom - map.top;
+  // The story sheet and map both account for the actual tab row height, including wrapping.
+  mapSheet.style.setProperty("--map-top-bottom", `${top}px`);
   const bottom = mapSheet.getBoundingClientRect().top - map.top;
   const size = Math.max(0, Math.min(560, map.width - 24, bottom - top - 24));
   mapBubble.style.width = `${size}px`;

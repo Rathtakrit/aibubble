@@ -202,9 +202,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
           <p class="kicker boom-kicker explore-only" data-bind="kicker-desktop">{bubbleName}</p>
           {
             STORY_ENABLED && (
-              <p class="kicker story-only" data-bind="story-kicker">
-                Chapter 1 of {chapters.length}
-              </p>
+              <p class="kicker boom-kicker story-only" data-bind="story-kicker">Chapter 1</p>
             )
           }
           <div data-block="item">
@@ -254,10 +252,10 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
           {
             STORY_ENABLED && (
               <div data-block="story" hidden>
-                <h1 class="headline" data-bind="story-title" tabindex="-1">
+                <h1 class="big-heading" data-bind="story-title" tabindex="-1">
                   {firstChapter.title}
                 </h1>
-                <div class="chapter-text" data-bind="story-text">
+                <div class="summary chapter-text" data-bind="story-text">
                   {firstChapter.paragraphs.map((paragraph) => (
                     <p>{paragraph}</p>
                   ))}
@@ -273,7 +271,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
                 </div>
                 <div class="story-links">
                   <button type="button" class="read-story" data-action="story-open" aria-expanded="false">
-                    Read the story
+                    All chapters
                   </button>
                 </div>
               </div>
@@ -629,13 +627,11 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
         {
           STORY_ENABLED && (
             <div data-block="story" hidden>
-              <p class="sheet-kicker" data-bind="story-kicker">
-                Chapter 1 of {chapters.length}
-              </p>
+              <p class="sheet-kicker boom-kicker" data-bind="story-kicker">Chapter 1</p>
               <h1 class="sheet-title" data-bind="story-title" tabindex="-1">
                 {firstChapter.title}
               </h1>
-              <div class="chapter-text" data-bind="story-text">
+              <div class="summary chapter-text" data-bind="story-text">
                 {firstChapter.paragraphs.map((paragraph) => (
                   <p>{paragraph}</p>
                 ))}
@@ -643,7 +639,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
               <p class="story-sources" data-story-sources hidden></p>
               <div class="story-links">
                 <button type="button" class="read-story" data-action="story-open" aria-expanded="false">
-                  Read the story
+                  All chapters
                 </button>
               </div>
             </div>

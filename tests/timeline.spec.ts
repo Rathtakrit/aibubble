@@ -685,6 +685,19 @@ test('No console errors', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('Phone Compare keeps its heading hidden at 390x844', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Measures the phone Compare heading');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/compare/');
+  await page.evaluate(() => document.fonts.ready.then(() => null));
+  const heading = page.locator('.heading');
+  await expect(heading).toBeVisible();
+  await expect(heading.locator('> div:first-child')).toBeHidden();
+  await expect(heading.getByRole('heading', { level: 1 })).toBeHidden();
+  await expect(heading.locator('.segments')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test('Compare guard', async ({ page }) => {
   const errors = recordErrors(page);
   await open(page, '/compare');

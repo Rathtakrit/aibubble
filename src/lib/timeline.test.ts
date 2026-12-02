@@ -1,4 +1,6 @@
-// Small made-up inputs, passed in as arguments, so these tests do not depend on the data files.
+// Most tests use small made-up inputs; publisher coverage uses the chapter files.
+// @ts-expect-error node:fs has no types in this repo
+import { readdirSync, readFileSync } from "node:fs";
 // @ts-expect-error node:test has no types in this repo
 import test from "node:test";
 // @ts-expect-error node:assert has no types in this repo
@@ -22,6 +24,7 @@ import {
   windowPercent,
   windowPlace,
 } from "./timeline.ts";
+import { parseChapter } from "./story.ts";
 
 const source = "https://example.com/sample";
 const last = "2026-11-12";
@@ -213,6 +216,21 @@ test("the source line shows the publisher's name, or the host when unknown", () 
   // An unknown host falls back to the host itself.
   assert.equal(publisherName("https://example.com/story"), "example.com");
   assert.equal(publisherName("not a web address"), "not a web address");
+});
+
+test("every chapter source has a short publisher name", () => {
+  for (const dir of ["", "dotcom/", "housing/"]) {
+    const folder = new URL(`../../docs/story/${dir}`, import.meta.url);
+    const files = readdirSync(folder).filter((file: string) => /^\d{2}-.*\.md$/.test(file));
+    assert.ok(files.length > 0, `No chapters in ${folder.pathname}`);
+    for (const file of files) {
+      const chapter = parseChapter(file, readFileSync(new URL(file, folder), "utf8"));
+      assert.ok(chapter.sources.length > 0, `${dir}${file} has no sources`);
+      for (const url of chapter.sources) {
+        assert.notEqual(publisherName(url), siteName(url), `${dir}${file}: no publisher name for ${url}`);
+      }
+    }
+  }
 });
 
 test("items come out oldest first, same-day items by id", () => {

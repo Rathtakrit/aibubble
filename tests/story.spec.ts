@@ -8,6 +8,7 @@ import dotcomMeta from '../data/past/dotcom/meta.json' with { type: 'json' };
 import housingNews from '../data/past/housing/news.json' with { type: 'json' };
 import housingMeta from '../data/past/housing/meta.json' with { type: 'json' };
 import { FIRST_CHAPTER_DAY, orderChapterFiles } from '../src/lib/story.ts';
+import { publisherName } from '../src/lib/timeline.ts';
 
 type NewsRow = { date: string; kind: string };
 
@@ -58,7 +59,7 @@ function recordErrors(page: Page): string[] {
 async function expectChapter(page: Page, number: number, list = chapters) {
   const chapter = list[number - 1];
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'story');
-  await expect(page.getByText(`Chapter ${number} of ${list.length}`, { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.locator('[data-bind="story-kicker"]:visible')).toHaveText(`Chapter ${number}`, { useInnerText: true });
   await expect(story(page).getByRole('heading', { name: chapter.title, exact: true })).toBeVisible();
   await expect(slider(page)).toHaveAttribute('aria-valuetext', formatDay.format(new Date(chapter.date)));
   return chapter;
@@ -88,7 +89,7 @@ for (const set of sets) {
     const errors = recordErrors(page);
     const list = set.chapters;
     expect(list.length).toBeGreaterThan(0);
-    await page.goto(set.path);
+    await page.goto(`${set.path}?chapter=1`);
     await expectChapter(page, 1, list);
     await expect(page.getByText(/Chapters written with AI/i)).toHaveCount(0);
 
@@ -115,12 +116,14 @@ for (const set of sets) {
       const sources = card.locator('[data-story-sources]');
       await expect(sources).toBeVisible();
       expect(chapter.sources.length).toBeGreaterThan(0);
-      const hosts = chapter.sources.map(url => new URL(url).hostname.replace(/^www\./, ''));
-      await expect(sources).toHaveText(`Sources: ${hosts.join(' · ')}`);
-      await expect(sources.getByRole('link')).toHaveCount(hosts.length);
-      for (const [index, host] of hosts.entries()) {
+      const names = chapter.sources.map(publisherName);
+      const labels = names.map((name, index) => names.indexOf(name) === names.lastIndexOf(name)
+        ? name : `${name} ${names.slice(0, index + 1).filter(other => other === name).length}`);
+      await expect(sources.locator('.story-sources-label')).toHaveText('Sources');
+      await expect(sources.getByRole('link')).toHaveText(labels.map(label => `${label} ↗`));
+      for (const [index, label] of labels.entries()) {
         const link = sources.getByRole('link').nth(index);
-        await expect(link).toHaveAccessibleName(`Source: ${host}, opens in a new tab`);
+        await expect(link).toHaveAccessibleName(`Source: ${label}, opens in a new tab`);
         await expect(link).toHaveAttribute('href', new URL(chapter.sources[index]).href);
         await expect(link).toHaveAttribute('target', '_blank');
         await expect(link).toHaveAttribute('rel', 'noopener');
@@ -160,60 +163,206 @@ for (const set of sets) {
   });
 }
 
-for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 780 }]) {
-  test(`AI Story timeline and controls fit at ${viewport.width}x${viewport.height}`, async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'Measures the phone Story timeline');
+for (const { width, height, floor } of [
+  { width: 390, height: 844, floor: 300 }, { width: 360, height: 780, floor: 260 },
+]) {
+  for (const set of sets) {
+    test(`${set.name} Story map and controls fit at ${width}x${height}`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'Measures the phone Story layout');
+      await page.setViewportSize({ width, height });
+      const panel = page.locator('.sheet');
+      const map = page.locator('.map-bubble svg.bubble-svg');
+      const timeline = panel.locator('.timeline-inner');
+      const controls = panel.locator('.timeline-controls');
+      const next = controls.locator('[data-timeline-next]');
+
+      for (const chapter of set.chapters) {
+        const path = `${set.path}?chapter=${chapter.number}`;
+        await test.step(path, async () => {
+          await page.goto(path);
+          await expectChapter(page, chapter.number, set.chapters);
+          await page.evaluate(() => document.fonts.ready.then(() => null));
+          await expect(story(page).locator('.sheet-title')).toHaveCSS('font-size', '36px');
+          await expect.poll(async () => (await map.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(floor);
+          await expect(timeline).toBeInViewport({ ratio: 1 });
+          expect((await timeline.boundingBox())!.height).toBeLessThanOrEqual(72);
+          await expect(controls).toBeInViewport({ ratio: 1 });
+          await expect(next).toHaveAccessibleName(chapter === set.chapters.at(-1) ? 'Explore any day' : 'Next chapter');
+          const before = (await controls.boundingBox())!;
+
+          const scroll = await story(page).evaluate(el => {
+            const last = el.querySelector('[data-bind="story-text"] p:last-child')!;
+            const overflow = el.scrollHeight - el.clientHeight;
+            el.scrollTop = el.scrollHeight;
+            const text = last.getBoundingClientRect();
+            const area = el.getBoundingClientRect();
+            return {
+              overflow, offset: el.scrollTop,
+              lastLineVisible: text.bottom <= area.bottom + 1 && text.bottom > area.top,
+              sheetOffset: el.parentElement!.scrollTop,
+              pageOffset: window.scrollY,
+              pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+            };
+          });
+          if (set.name === 'AI' && chapter.number === 5) expect(scroll.overflow).toBeGreaterThan(0);
+          expect(Math.abs(scroll.offset - scroll.overflow)).toBeLessThanOrEqual(1);
+          expect(scroll.lastLineVisible).toBe(true);
+          expect(scroll.sheetOffset).toBe(0);
+          expect(scroll.pageOffset).toBe(0);
+          expect(scroll.pageOverflow).toBeLessThanOrEqual(0);
+          expect((await controls.boundingBox())!.y).toBeCloseTo(before.y, 0);
+        });
+      }
+    });
+  }
+}
+
+test('Phone chapter 5 opens and docks by dragging at 390x844', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Drags the phone Story sheet');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?chapter=5');
+  await expectChapter(page, 5);
+  const panel = page.locator('.sheet');
+  const handle = panel.locator('[data-sheet-handle]');
+  const drag = async (dy: number) => {
+    const { x, y, width, height } = (await handle.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y + height / 2 + dy, { steps: 8 });
+    await page.mouse.up();
+    await expect(panel).not.toHaveClass(/is-dragging|is-snapping/);
+  };
+
+  await expect(panel).toHaveAttribute('data-sheet-state', 'open');
+  await drag(230);
+  await expect(panel).toHaveAttribute('data-sheet-state', 'docked');
+  await expect(story(page)).toHaveCount(0);
+  await drag(-230);
+  await expect(panel).toHaveAttribute('data-sheet-state', 'open');
+  await expect(story(page).locator('[data-bind="story-text"] p').first()).toBeInViewport();
+  await expect(panel.locator('.timeline-controls')).toBeInViewport({ ratio: 1 });
+  await drag(230);
+  await expect(panel).toHaveAttribute('data-sheet-state', 'docked');
+});
+
+test('Chapter 5 sources match Explore styling and All chapters returns to the chapter', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  const item = aiNews.items.find(entry => entry.id === '2026-11-06-openai-closes-11bn-at-1-25tn')!;
+  await page.goto(`/?news=${item.id}`);
+  await expectExplore(page, item.date);
+  const exploreSource = page.locator('[data-bind="source"]:visible');
+  await expect(exploreSource).toHaveText(`${publisherName(item.source)} · ${formatDay.format(new Date(item.date))} ↗`);
+  await expect(exploreSource).toHaveCSS('text-decoration-line', 'underline');
+  await expect(exploreSource).toHaveCSS('text-decoration-thickness', '1px');
+  await expect(exploreSource).toHaveCSS('text-underline-offset', '3px');
+  const exploreColor = await exploreSource.evaluate(el => getComputedStyle(el).color);
+
+  await page.goto('/?chapter=5');
+  const chapter = await expectChapter(page, 5);
+  const links = story(page).locator('[data-story-sources]').getByRole('link');
+  await expect(links).toHaveText(['SoftBank ↗', 'TechCrunch 1 ↗', 'US SEC ↗', 'TechCrunch 2 ↗']);
+  for (const [index, source] of chapter.sources.entries()) {
+    const link = links.nth(index);
+    await expect(link).toHaveCSS('text-decoration-line', 'underline');
+    await expect(link).toHaveCSS('font-size', '13px');
+    await expect(link).toHaveCSS('color', exploreColor);
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const url = new URL(source).href;
+    await page.context().route(url, route => route.fulfill({ body: 'Source' }));
+    const [popup] = await Promise.all([page.waitForEvent('popup'), isMobile ? link.tap() : link.click()]);
+    await expect(popup).toHaveURL(url);
+    await popup.close();
+  }
+
+  await story(page).getByRole('button', { name: 'All chapters', exact: true }).click();
+  const list = page.locator('[data-block="story-list"]:visible');
+  await expect(list).toBeVisible();
+  await list.getByRole('button', { name: 'Close the story', exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await expectChapter(page, 5);
+});
+
+test('Phone chapter 5 uses the Explore kicker style at 390x844', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Compares the phone kickers');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const kickerStyle = (kicker: Locator) => kicker.evaluate(el => {
+    const { color, fontSize, fontWeight, letterSpacing, marginTop, textTransform } = getComputedStyle(el);
+    return { color, fontSize, fontWeight, letterSpacing, marginTop, textTransform, x: el.getBoundingClientRect().x };
+  });
+  await page.goto('/?news=2026-11-06-openai-closes-11bn-at-1-25tn');
+  const exploreKicker = page.locator('[data-bind="kicker-phone"]:visible');
+  await expect(exploreKicker).toBeVisible();
+  const expected = await kickerStyle(exploreKicker);
+  const item = page.locator('.sheet [data-block="item"]');
+  const title = item.locator('.sheet-title');
+  await expect(title).toHaveCSS('font-size', '36px');
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => document.fonts.ready.then(() => null));
+  const headline = (await title.boundingBox())!;
+  const kicker = (await exploreKicker.boundingBox())!;
+  const summary = (await item.locator('.summary').boundingBox())!;
+  expect(headline.y).toBeGreaterThanOrEqual(kicker.y + kicker.height);
+  expect(summary.y).toBeGreaterThanOrEqual(headline.y + headline.height);
+  await page.goto('/?chapter=5');
+  await expectChapter(page, 5);
+  expect(await kickerStyle(story(page).locator('[data-bind="story-kicker"]'))).toEqual(expected);
+});
+
+for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
+  test(`Explore news keeps its typography at ${viewport.width}x${viewport.height}`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Measures desktop Explore');
     await page.setViewportSize(viewport);
-
-    const timeline = page.locator('body[data-mode="story"] .timeline-inner');
-    const next = page.locator('.timeline-controls [data-timeline-next]');
-    for (const chapter of chapters) {
-      await page.goto(`/?chapter=${chapter.number}`);
-      await expectChapter(page, chapter.number);
-      await page.evaluate(() => document.fonts.ready.then(() => null));
-
-      await expect(timeline).toBeVisible();
-      const rail = (await timeline.boundingBox())!;
-      expect(rail.height, `chapter ${chapter.number} timeline height`).toBeLessThanOrEqual(72);
-
-      // The phone's Next button becomes Explore on the last chapter.
-      await expect(next).toHaveAccessibleName(chapter === chapters.at(-1) ? 'Explore any day' : 'Next chapter');
-      await expect(next).toBeVisible();
-      const button = (await next.boundingBox())!;
-      const windowHeight = await page.evaluate(() => window.innerHeight);
-      expect(button.y + button.height, `chapter ${chapter.number} control bottom`).toBeLessThanOrEqual(windowHeight);
-    }
+    await page.goto('/?news=2026-11-06-openai-closes-11bn-at-1-25tn');
+    await expect(page.locator('body')).toHaveAttribute('data-mode', 'explore');
+    const title = page.locator('.layout-desktop [data-block="item"] .big-heading');
+    await expect(title).toBeVisible();
+    expect(await title.evaluate(el => getComputedStyle(el).textAlign)).toMatch(/^(left|start)$/);
+    expect(await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize)))
+      .toBeCloseTo(Math.min(84, viewport.width * 0.06), 1);
   });
 }
 
 for (const set of sets) {
-  const longestTitle = set.chapters.reduce((longest, chapter) => chapter.title.length > longest.title.length ? chapter : longest);
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
-    test(`${set.name} Story titles are centred and chapters fit at ${viewport.width}x${viewport.height}`, async ({ page, isMobile }) => {
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+    test(`${set.name} Story titles are left aligned and chapters fit at ${viewport.width}x${viewport.height}`, async ({ page, isMobile }) => {
       test.skip(isMobile, 'Measures the desktop Story layout');
       await page.setViewportSize(viewport);
 
       const card = story(page);
       const frame = page.locator('[data-bubble] circle.bubble-frame').filter({ visible: true });
       const zoom = page.locator('.bubble-column [data-zoom="fit"]').filter({ visible: true });
-      for (const chapter of set.chapters) {
+      const measuredChapters = viewport.height === 720
+        ? set.chapters.filter(({ number }) => set.name === 'AI' ? [1, 5, 11].includes(number) : number === 1)
+        : set.chapters;
+      for (const chapter of measuredChapters) {
         const label = `${set.name} chapter ${chapter.number} (${chapter.title})`;
         await page.goto(`${set.path}?chapter=${chapter.number}`);
         await expectChapter(page, chapter.number, set.chapters);
         await page.evaluate(() => document.fonts.ready.then(() => null));
 
-        if (chapter.number === 1 || chapter === longestTitle) {
-          const title = card.getByRole('heading', { name: chapter.title, exact: true });
-          await expect(title).toHaveCSS('text-align', 'center');
-          expect(await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(46);
-          const titleBox = (await title.boundingBox())!;
-          const columnBox = (await page.locator('.story-column:visible').boundingBox())!;
-          expect(Math.abs(titleBox.x + titleBox.width / 2 - (columnBox.x + columnBox.width / 2))).toBeLessThanOrEqual(2);
-        }
+        const title = card.getByRole('heading', { name: chapter.title, exact: true });
+        await expect(title).toHaveCSS('text-align', 'left');
+        const fontSize = await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+        expect(fontSize).toBeGreaterThanOrEqual(44);
+        expect(fontSize).toBeLessThanOrEqual(Math.min(84, viewport.width * 0.06) + 0.01);
 
+        const titleBox = (await title.boundingBox())!;
+        const columnBox = (await page.locator('.story-column:visible').boundingBox())!;
+        const kickerBox = (await page.locator('.kicker[data-bind="story-kicker"]:visible').boundingBox())!;
         const bodyBox = (await card.locator('.chapter-text').boundingBox())!;
         const sourcesBox = (await card.locator('[data-story-sources]').boundingBox())!;
-        expect(sourcesBox.y - (bodyBox.y + bodyBox.height), `${label} sources gap`).toBeGreaterThanOrEqual(8);
+        const buttonsBox = (await card.locator('.button-row').boundingBox())!;
+        const cardBox = (await card.boundingBox())!;
+        const timelineBox = (await page.locator('.layout-desktop > .timeline').boundingBox())!;
+        for (const box of [kickerBox, titleBox, bodyBox, sourcesBox, buttonsBox]) {
+          expect(Math.abs(box.x - columnBox.x), `${label} left edge`).toBeLessThanOrEqual(1);
+        }
+        expect(Math.abs(kickerBox.y - columnBox.y - (columnBox.y + columnBox.height - cardBox.y - cardBox.height)),
+          `${label} vertical centring`).toBeLessThanOrEqual(1);
+        const sourcesGap = viewport.height > 760 && viewport.height <= 800 ? 4 : 8;
+        expect(sourcesBox.y - (bodyBox.y + bodyBox.height), `${label} sources gap`).toBeCloseTo(sourcesGap, 0);
+        expect(buttonsBox.y, `${label} button row clears text`).toBeGreaterThanOrEqual(sourcesBox.y + sourcesBox.height);
+        expect(cardBox.y + cardBox.height, `${label} card clears timeline`).toBeLessThanOrEqual(timelineBox.y);
 
         await expect(frame).toBeVisible();
         await expect(zoom).toBeVisible();
@@ -230,6 +379,20 @@ for (const set of sets) {
     });
   }
 }
+
+test('Desktop chapter navigation and the chapter list still open the selected chapter', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Exercises the desktop chapter buttons');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/?chapter=5');
+  await expectChapter(page, 5);
+  await story(page).locator('[data-action="chapter-earlier"]').click();
+  await expectChapter(page, 4);
+  await story(page).locator('[data-action="chapter-next"]').click();
+  await expectChapter(page, 5);
+  await story(page).getByRole('button', { name: 'All chapters', exact: true }).click();
+  await page.locator('[data-block="story-list"]:visible .chapter-row[data-chapter="1"]').click();
+  await expectChapter(page, 1);
+});
 
 test('The final AI chapters have separate dots and the marker follows chapter 11', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Measures the desktop timeline');
@@ -399,8 +562,7 @@ test('The compass and book take turns in the same timeline slot', async ({ page,
   await page.keyboard.press('Shift+Tab');
   await expect(compass).toBeFocused();
 
-  // Reveal the full control row at the foot of the scrollable phone sheet.
-  if (isMobile) await page.locator('.sheet').evaluate(sheet => { sheet.scrollTop = sheet.scrollHeight; });
+  if (isMobile) await expect(controls).toBeInViewport({ ratio: 1 });
   const storyBox = (await compass.boundingBox())!;
   await compass.click();
   await expectExplore(page, first.date);
