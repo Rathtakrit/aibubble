@@ -172,7 +172,8 @@ test('Dot-com chapter 1 names its tiny players beside their rings', async ({ pag
 
   const map = page.locator('svg[data-bubble]:visible');
   const labels = map.locator('.bubble-outside-name:visible');
-  for (const [id, name] of [['netscape', 'Netscape'], ['amazon', 'Amazon']]) {
+  const expectedPlayers = [['netscape', 'Netscape'], ['amazon', 'Amazon'], ['yahoo', 'Yahoo']];
+  for (const [id, name] of expectedPlayers) {
     const label = map.locator(`.bubble[data-id="${id}"] .bubble-outside-name`);
     await expect(label).toBeVisible();
     await expect(label).toHaveText(new RegExp(`^${name}`, 'i'));
@@ -183,7 +184,7 @@ test('Dot-com chapter 1 names its tiny players beside their rings', async ({ pag
   });
   const unnamed = ringed.filter({ hasNot: page.locator('.bubble-name:visible') });
   const unnamedIds = await unnamed.evaluateAll(bubbles => bubbles.map(bubble => bubble.getAttribute('data-id')));
-  expect(unnamedIds).toEqual(expect.arrayContaining(['netscape', 'amazon']));
+  expect(unnamedIds).toEqual(expect.arrayContaining(expectedPlayers.map(([id]) => id)));
   await expect(labels).toHaveCount(unnamedIds.length);
   for (const bubble of await unnamed.all()) {
     const label = bubble.locator('.bubble-outside-name');
