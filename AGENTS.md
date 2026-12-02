@@ -1,7 +1,7 @@
 # AI Bubble rules
 
 A public site that draws the AI, dot-com and housing bubbles: company bubbles sized by value, money arrows between
-them, and a timeline. What the site is, its rules and the next goal: `docs/briefs/2026-11-23-aibubble.md`. The design:
+them, and a timeline. What the site is, its rules and the next goal: `~/kiwi-home/projects/aibubble/briefs/2026-11-23-aibubble.md`. The design:
 `design/` (the brief lists which file shows what).
 
 This repo is public. Anyone can read every file, issue, pull request and commit, and none of it can be taken back.
