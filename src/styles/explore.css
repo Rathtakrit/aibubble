@@ -347,8 +347,7 @@ body { --bubble-caption-size: 13px; }
 }
 
 /* A dot on the line: red for a key date, blue for a smaller event, and the quiet ink for a
-   chapter. Each is ringed in paper so it sits on the line; the chosen one keeps its own colour
-   and gains a ring of ink around it. */
+   chapter. Each has a paper border so it sits on the line. */
 .dot {
   box-sizing: border-box;
   width: 10px;
@@ -377,10 +376,6 @@ body[data-timeline-zoomed="true"] .timeline-dot[data-dot="small"] .dot {
   width: 7px;
   height: 7px;
   background: var(--accent);
-}
-
-.is-current .dot {
-  box-shadow: 0 0 0 2px var(--ink);
 }
 
 /* Date buttons sit above the Day slider. Neighbours divide the space between them. */
@@ -797,8 +792,8 @@ body[data-mode="explore"] .map-bubble .bubble-svg {
   color: var(--ink-2);
 }
 
-/* In the sheet the Report link keeps its 44px tap area but, like the source line, gives the
-   extra height back with negative margins: it takes one text line, not 44px. */
+/* In the sheet the Report link keeps its 44px tap area but, like an Explore source link,
+   gives the extra height back with negative margins: it takes one text line, not 44px. */
 .sheet .status a {
   display: inline-flex;
   align-items: center;
@@ -896,6 +891,13 @@ body[data-mode="story"] .story-dot {
   overflow-wrap: anywhere;
 }
 
+.story-sources:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.25em;
+}
+
 .story-sources-label {
   position: absolute;
   width: 1px;
@@ -905,9 +907,9 @@ body[data-mode="story"] .story-dot {
   white-space: nowrap;
 }
 
-/* Keep the 44px link boxes without letting them set the wrapped line height. */
+/* Each wrapped row reserves the full height of its links, unlike Explore's single source. */
 .story-sources .source {
-  margin-block: calc((1lh - 44px) / 2);
+  margin-block: 0;
 }
 
 /* The list of every chapter, past and next, as the design shows it: one row each, the chapter
@@ -1133,8 +1135,8 @@ body[data-mode="explore"] .timeline-controls [data-action="story-explore"] { dis
 .timeline-controls button:disabled { opacity: .45; cursor: default; }
 .timeline-controls :is([data-timeline-earlier], [data-timeline-next]) { display: none; }
 .timeline-current { position: absolute; top: 28px; height: 36px; border-left: 2px solid var(--ink); pointer-events: none; }
+/* Only the marker draws a selection ring: the selected dot can change before it arrives. */
 .timeline-current::after { content: ""; position: absolute; top: 23px; left: -15px; width: 26px; height: 26px; box-sizing: border-box; border: 3px solid #B42318; border-radius: 50%; background: var(--paper); }
-.timeline-inner .is-current .dot { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px #B42318; }
 .timeline-current span { position: absolute; top: -28px; width: max-content; padding: 5px 10px; border-radius: 3px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 600; }
 
 .timeline-inner .timeline-axis {
@@ -1176,11 +1178,15 @@ body[data-mode="explore"] .timeline-controls [data-action="story-explore"] { dis
 .timeline-label {
   position: absolute;
   width: max-content;
-  max-width: 120px;
+  max-width: min(120px, var(--label-span, 120px));
   font-size: 13px;
   line-height: 14px;
   color: var(--ink-2);
   pointer-events: none;
+}
+
+.timeline-inner:has(> .timeline-burst:not([data-outside="true"])) .timeline-label[data-timeline-id] {
+  overflow-wrap: anywhere;
 }
 
 .timeline-label[data-row="0"] {
@@ -1211,7 +1217,7 @@ body[data-mode="explore"] .timeline-controls [data-action="story-explore"] { dis
 
 body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-timeline-id] {
   visibility: visible;
-  max-width: min(320px, 100%);
+  max-width: min(320px, var(--label-span, 100%));
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1567,7 +1573,7 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
   }
 
   /* Fit the historical caption and legend into the existing height budget without resizing the square. */
-  body[data-mode="story"]:not([data-dataset="ai"]) .bubble-column .legend {
+  body:is([data-mode="story"], [data-mode="explore"]):not([data-dataset="ai"]) .bubble-column .legend {
     margin-top: 7px;
   }
 
@@ -1597,6 +1603,10 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
    gap and the page's side padding add up to that, and below it the columns stack and the page
    scrolls in Explore too, so Story behaves the same there. */
 @media (min-width: 1048px) {
+  .story-column .story-sources .source {
+    min-height: 24px;
+  }
+
   body[data-mode="story"] .layout-desktop {
     min-height: 100vh;
     min-height: 100dvh;
@@ -1667,9 +1677,10 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 }
 
 /* Short Story pages share one footer row instead of reserving a second 44px row for Report. */
-@media (min-width: 1048px) and (max-height: 760px) {
+@media (min-width: 1048px) and (max-height: 820px) {
   body[data-mode="story"] .explore-main {
-    padding-block: 8px;
+    /* Reclaim 12px for wrapped sources without tightening the gaps inside the chapter. */
+    padding-block: 2px;
   }
 
   body[data-mode="story"] .story-column {

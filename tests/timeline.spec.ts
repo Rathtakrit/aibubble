@@ -335,21 +335,26 @@ test('Earlier / Later', async ({ page, isMobile }) => {
   }
 });
 
-async function chapterStepFrames(page: Page, phone: boolean, chapter: number, sample: 'rings' | 'marker') {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await open(page, `/?chapter=${chapter}`);
-  const next = phone ? page.locator('[data-timeline-next]') : page.getByRole('button', { name: /^Next chapter/ });
-  const marker = page.locator('[data-timeline-current]');
+async function timelineStepFrames(button: Locator, sample: 'rings' | 'marker') {
+  const page = button.page();
+  const marker = page.locator('[data-timeline-current]:visible');
   await expect(marker).toBeVisible();
-  await next.scrollIntoViewIfNeeded();
+  await button.scrollIntoViewIfNeeded();
   // Start sampling at the click, not when Playwright's click command returns.
-  const button = await next.elementHandle();
-  await page.evaluate(({ button, sample }) => {
-    const marker = document.querySelector('[data-timeline-current]')!;
-    const dots = [...document.querySelectorAll('.timeline-inner .dot')];
-    const measure = sample === 'rings'
-      ? () => dots.filter(dot => getComputedStyle(dot).boxShadow !== 'none').length
-      : () => marker.getBoundingClientRect().x;
+  const markerHandle = await marker.elementHandle();
+  await button.evaluate((button, { marker, sample }) => {
+    const rail = marker.closest('[data-timeline]')!;
+    const red = 'rgb(180, 35, 24)';
+    const measure = sample === 'rings' ? () => {
+      const outline = getComputedStyle(marker, '::after');
+      const markerRing = marker.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        outline.content !== 'none' && outline.content !== 'normal' && outline.visibility === 'visible' &&
+        Number(outline.opacity) > 0 && outline.borderTopColor === red && parseFloat(outline.borderTopWidth) > 0;
+      const dotRings = [...rail.querySelectorAll('.dot')].filter(dot =>
+        dot.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+        getComputedStyle(dot).boxShadow.includes(red));
+      return Number(markerRing) + dotRings.length;
+    } : () => marker.getBoundingClientRect().x;
     const frames = new Promise<number[]>(resolve => button.addEventListener('click', () => {
       const samples = [measure()];
       const start = performance.now();
@@ -360,17 +365,40 @@ async function chapterStepFrames(page: Page, phone: boolean, chapter: number, sa
       }
       requestAnimationFrame(record);
     }, { capture: true, once: true }));
-    Object.assign(window, { chapterStepFrames: frames });
-  }, { button, sample });
-  await next.click();
+    Object.assign(window, { timelineStepFrames: frames });
+  }, { marker: markerHandle, sample });
+  await button.click();
+  return page.evaluate(() => (window as typeof window & { timelineStepFrames: Promise<number[]> }).timelineStepFrames);
+}
+
+async function chapterStepFrames(page: Page, phone: boolean, chapter: number, sample: 'rings' | 'marker') {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, `/?chapter=${chapter}`);
+  const next = phone ? page.locator('[data-timeline-next]') : page.getByRole('button', { name: /^Next chapter/ });
+  const frames = await timelineStepFrames(next, sample);
   await expect(page).toHaveURL(new RegExp(`[?]chapter=${chapter + 1}$`));
-  return page.evaluate(() => (window as typeof window & { chapterStepFrames: Promise<number[]> }).chapterStepFrames);
+  return frames;
+}
+
+function expectOneRing(rings: number[]) {
+  expect(rings.length, 'Sample more than just the stationary endpoints').toBeGreaterThan(2);
+  expect(Math.max(...rings.slice(1, -1)), 'Most red rings in any frame during the step').toBe(1);
+  expect(Math.min(...rings), 'Fewest red rings in any frame').toBe(1);
+  expect(Math.max(...rings), 'Most red rings including the endpoints').toBe(1);
 }
 
 test('One red ring on a chapter step', async ({ page, isMobile }) => {
-  const rings = await chapterStepFrames(page, isMobile, 1, 'rings');
-  expect(rings[0], 'The starting chapter should have a ring').toBe(1);
-  expect(Math.max(...rings), 'Most ringed dots in any frame').toBeLessThanOrEqual(1);
+  expectOneRing(await chapterStepFrames(page, isMobile, 10, 'rings'));
+});
+
+test('One red ring while stepping between news items', async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await open(page, '/', middle);
+  for (const [direction, item] of [['Later', ai[ai.indexOf(middle) + 1]], ['Earlier', middle]] as const) {
+    const rings = await timelineStepFrames(step(page, direction, isMobile), 'rings');
+    await shown(page, item);
+    expectOneRing(rings);
+  }
 });
 
 test('Marker moves one way on a chapter step', async ({ page, isMobile }) => {
@@ -447,6 +475,75 @@ test('Labels', async ({ page }) => {
           a.y < b.y + b.height && b.y < a.y + a.height;
         expect.soft(overlaps, `${inward ? 'Zoomed in' : 'Zoomed out'}: "${a.text}" overlaps "${b.text}"`).toBe(false);
       }
+    }
+  }
+});
+
+test('Historical Explore fits the desktop viewport without page scroll', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop layout only');
+  for (const [width, height] of [[1440, 900], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    for (const [name, path] of [
+      ['Dot-com', '/past/dotcom/?date=2000-03-10'],
+      ['Housing', '/past/housing/?date=2008-09-16'],
+    ]) {
+      await test.step(`${name} at ${width}x${height}`, async () => {
+        await open(page, path);
+        await expect(page.locator('body')).toHaveAttribute('data-mode', 'explore');
+        await page.evaluate(() => document.fonts.ready.then(() => null));
+        await frame(page);
+        const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+        expect.soft(overflow, `${name} Explore at ${width}x${height} should not scroll`).toBe(0);
+      });
+    }
+  }
+});
+
+test('Explore news labels clear the burst day marker', async ({ page, isMobile }) => {
+  const aiAnchor = ai.find(item => item.date === '2023-10-17')!;
+  const sizes = isMobile ? [[390, 844], [360, 780]] : [[1440, 900]];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    for (const [name, path] of [
+      ['Housing', '/past/housing/?date=2008-09-16'],
+      ['AI', `/?date=${aiAnchor.date}`],
+    ]) {
+      await test.step(`${name} at ${width}x${height}`, async () => {
+        await open(page, path);
+        await page.evaluate(() => document.fonts.ready.then(() => null));
+        await frame(page);
+
+        const rail = timeline(page).locator('[data-timeline]');
+        const burst = rail.locator('.timeline-burst:visible');
+        const hasBurst = await burst.isVisible();
+        if (name === 'Housing') expect(hasBurst, 'The dotted burst line stays visible').toBe(true);
+        // If there is no burst day, check against the solid current-day marker instead.
+        const mark = await box(hasBurst ? burst : rail.locator('[data-timeline-current]'), 'Visible marker');
+        const railBox = await box(rail, 'Timeline rail');
+        if (hasBurst) {
+          await expect(burst).toHaveCSS('border-left-style', 'dotted');
+          expect(mark.width).toBeGreaterThan(0);
+          expect(mark.height).toBe(railBox.height);
+        }
+        const labels = await rail.locator('.timeline-label[data-timeline-id]:visible').evaluateAll(elements =>
+          elements.filter(el => el.checkVisibility({ visibilityProperty: true })).map(el => {
+            const { left, top, right, bottom } = el.getBoundingClientRect();
+            return { text: el.textContent?.trim(), left, top, right, bottom };
+          }));
+        const near = railBox.width / 4;
+        expect(labels.some(label => label.left < mark.x + near && label.right > mark.x - near),
+          'At least one visible news label is near the marker').toBe(true);
+        if (name === 'Housing') {
+          const axis = await box(rail.locator('.timeline-axis'), 'Timeline axis');
+          expect(labels.some(label => label.top >= axis.y + axis.height),
+            'At least one news label remains visible below the axis').toBe(true);
+        }
+        for (const label of labels) {
+          const intersects = label.left < mark.x + mark.width && label.right > mark.x &&
+            label.top < mark.y + mark.height && label.bottom > mark.y;
+          expect.soft(intersects, `Marker intersects "${label.text}"`).toBe(false);
+        }
+      });
     }
   }
 });

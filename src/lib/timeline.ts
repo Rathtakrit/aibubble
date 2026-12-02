@@ -329,7 +329,14 @@ export function pillKind(item: Pick<NewsItem, "date" | "players" | "kind">, deal
 
 // --- timeline labels: alternate sides, with two heights on each side ---
 
-export type LabelBox = { id: string; percent: number; width: number; height?: number };
+export type LabelBox = {
+  id: string;
+  percent: number;
+  width: number;
+  height?: number;
+  // The portion of the rail available to this label when a burst line divides it.
+  span?: { left: number; right: number };
+};
 export type LabelRect = { left: number; right: number; top: number; bottom: number };
 
 type LabelBands = {
@@ -368,11 +375,13 @@ export function placeLabels(
     const width = Math.min(box.width, containerWidth);
     const height = box.height ?? 28;
     const middle = (box.percent / 100) * containerWidth;
-    // A label that would run off an end of the line is lined up with that end instead.
+    const span = box.span ?? { left: 0, right: containerWidth };
+    if (width > span.right - span.left) continue;
+    // A label that would run off an end of its span is lined up with that end instead.
     const align: LabelPlacement["align"] =
-      middle - width / 2 < 0 ? "start" : middle + width / 2 > containerWidth ? "end" : "center";
+      middle - width / 2 < span.left ? "start" : middle + width / 2 > span.right ? "end" : "center";
     const alignedLeft = align === "start" ? middle : align === "end" ? middle - width : middle - width / 2;
-    const left = clamp(0, middle - width / 2, containerWidth - width);
+    const left = clamp(span.left, middle - width / 2, span.right - width);
     const right = left + width;
 
     for (const row of [0, 1] as const) {
