@@ -68,6 +68,18 @@ body { --bubble-caption-size: 13px; }
   display: inline;
 }
 
+.bubble-name,
+.bubble-outside-name {
+  fill: var(--ink);
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+
+.bubble-outside-name {
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
 .bubble-arrow {
   transition: opacity 700ms ease;
 }

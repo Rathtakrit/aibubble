@@ -163,6 +163,64 @@ for (const set of sets) {
   });
 }
 
+test('Dot-com chapter 1 names its tiny players beside their rings', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/past/dotcom/?chapter=1');
+  await expectChapter(page, 1, sets[1].chapters);
+  await page.evaluate(() => document.fonts.ready.then(() => null));
+
+  const map = page.locator('svg[data-bubble]:visible');
+  const labels = map.locator('.bubble-outside-name:visible');
+  for (const [id, name] of [['netscape', 'Netscape'], ['amazon', 'Amazon']]) {
+    const label = map.locator(`.bubble[data-id="${id}"] .bubble-outside-name`);
+    await expect(label).toBeVisible();
+    await expect(label).toHaveText(new RegExp(`^${name}`, 'i'));
+  }
+
+  const ringed = map.locator('.bubble:visible').filter({
+    has: page.locator('.bubble-circle[style*="stroke-width: 2px"]'),
+  });
+  const unnamed = ringed.filter({ hasNot: page.locator('.bubble-name:visible') });
+  const unnamedIds = await unnamed.evaluateAll(bubbles => bubbles.map(bubble => bubble.getAttribute('data-id')));
+  expect(unnamedIds).toEqual(expect.arrayContaining(['netscape', 'amazon']));
+  await expect(labels).toHaveCount(unnamedIds.length);
+  for (const bubble of await unnamed.all()) {
+    const label = bubble.locator('.bubble-outside-name');
+    await expect(label).toBeVisible();
+    await expect(label).toHaveText(/\S/);
+    await expect(label).toHaveAttribute('aria-hidden', 'true');
+  }
+
+  const boxes = await labels.evaluateAll(elements => elements.map(label => ({
+    name: label.textContent,
+    label: label.getBoundingClientRect().toJSON() as DOMRect,
+    ring: label.parentElement!.querySelector('.bubble-circle')!.getBoundingClientRect().toJSON() as DOMRect,
+  })));
+  const frame = (await map.locator('.bubble-frame').boundingBox())!;
+  const cx = frame.x + frame.width / 2;
+  const cy = frame.y + frame.height / 2;
+  for (const { name, label, ring } of boxes) {
+    expect(label.right < ring.left || label.left > ring.right, `${name} is beside its ring`).toBe(true);
+    expect(Math.abs(label.top + label.height / 2 - ring.top - ring.height / 2)).toBeLessThan(1);
+    expect(Math.hypot(
+      Math.max(Math.abs(label.left - cx), Math.abs(label.right - cx)),
+      Math.max(Math.abs(label.top - cy), Math.abs(label.bottom - cy)),
+    ), `${name} is inside the round map`).toBeLessThan(frame.width / 2);
+    for (const other of boxes) {
+      if (other.label === label) continue;
+      expect(label.right <= other.label.left || label.left >= other.label.right ||
+        label.bottom <= other.label.top || label.top >= other.label.bottom,
+      `${name} does not overlap ${other.name}`).toBe(true);
+      const x = other.ring.left + other.ring.width / 2;
+      const y = other.ring.top + other.ring.height / 2;
+      expect(Math.hypot(Math.max(label.left - x, 0, x - label.right),
+        Math.max(label.top - y, 0, y - label.bottom)), `${name} clears the ${other.name} ring`)
+        .toBeGreaterThan(other.ring.width / 2 + 1);
+    }
+  }
+});
+
 for (const { width, height, floor } of [
   { width: 390, height: 844, floor: 300 }, { width: 360, height: 780, floor: 260 },
 ]) {
