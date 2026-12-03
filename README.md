@@ -55,6 +55,6 @@ npx playwright test  # browser checks of the timeline, story and Compare at both
 
 This project is a bench test for an AI coding agent system that is being developed. Some features and fixes run overnight without supervision, and the developer will update the site as news about the AI bubble comes in.
 
-Built with Astro, TypeScript and D3. The plan and every design decision are in [`docs/briefs/2026-11-23-aibubble.md`](docs/briefs/2026-11-23-aibubble.md). Rules for anyone (or any agent) changing this repo are in [`AGENTS.md`](AGENTS.md).
+Built with Astro, TypeScript and D3. The plan and every design decision are in `~/kiwi-home/projects/aibubble/briefs/2026-11-23-aibubble.md`. Rules for anyone (or any agent) changing this repo are in [`AGENTS.md`](AGENTS.md).
 
 This project is made for fun. Not financial advice. Do not take anything for granted, as there may be mistakes.
