@@ -45,6 +45,16 @@ const formatDay = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 });
 const slider = (page: Page) => page.getByRole('slider', { name: 'Day', exact: true });
+const currentCard = (page: Page) => page.locator('.phone-timeline-card[aria-current="true"]');
+async function expectTimelineDay(page: Page, date: string) {
+  const day = formatDay.format(new Date(date));
+  if (await page.locator('.phone-timeline-progress').isVisible()) {
+    await expect(page.getByRole('progressbar', { name: 'Position in the whole timeline' })).toHaveAttribute('aria-valuetext', day);
+    await expect(slider(page)).toBeHidden();
+  } else {
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', day);
+  }
+}
 const story = (page: Page) => page.locator('[data-block="story"]').filter({ visible: true });
 
 function recordErrors(page: Page): string[] {
@@ -61,14 +71,19 @@ async function expectChapter(page: Page, number: number, list = chapters) {
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'story');
   await expect(page.locator('[data-bind="story-kicker"]:visible')).toHaveText(`Chapter ${number}`, { useInnerText: true });
   await expect(story(page).getByRole('heading', { name: chapter.title, exact: true })).toBeVisible();
-  await expect(slider(page)).toHaveAttribute('aria-valuetext', formatDay.format(new Date(chapter.date)));
+  await expectTimelineDay(page, chapter.date);
+  if (await currentCard(page).isVisible()) {
+    await expect(currentCard(page)).toHaveAttribute('data-chapter', String(number));
+    await expect(currentCard(page).locator('time')).toHaveText(formatDay.format(new Date(chapter.date)));
+    await expect(currentCard(page).locator('span')).toHaveText(chapter.title);
+  }
   return chapter;
 }
 
 async function expectExplore(page: Page, day: string) {
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'explore');
   await expect(story(page)).toHaveCount(0);
-  await expect(slider(page)).toHaveAttribute('aria-valuetext', formatDay.format(new Date(day)));
+  await expectTimelineDay(page, day);
 }
 
 test('AI opens the story with bubble tabs but no separate Story tab or Mode switch', async ({ page, isMobile }) => {
@@ -139,7 +154,18 @@ for (const set of sets) {
       }
     }
     await expect(explore).toBeVisible();
-    if (isMobile) await expectIconButton(explore, 'Explore any day');
+    if (isMobile) {
+      await expectIconButton(explore, 'Explore any day');
+      const cards = page.getByRole('group', { name: 'Chapters' }).getByRole('button');
+      await expect(cards).toHaveCount(Math.min(7, list.length));
+      const zoom = navigation.locator('[data-action="timeline-zoom"]');
+      await zoom.tap();
+      await expect(cards).toHaveCount(list.length);
+      await cards.first().tap();
+      await expectChapter(page, 1, list);
+      await cards.last().tap();
+      await expectChapter(page, list.length, list);
+    }
     // The worker must have drawn the bubble before checking for runtime errors.
     await expect(page.locator('[data-bubble] .bubble').filter({ visible: true }).first()).toBeVisible();
     if (isMobile) await explore.tap();
@@ -231,7 +257,7 @@ for (const { width, height, floor } of [
       await page.setViewportSize({ width, height });
       const panel = page.locator('.sheet');
       const map = page.locator('.map-bubble svg.bubble-svg');
-      const timeline = panel.locator('.timeline-inner');
+      const timeline = panel.locator('.phone-timeline-events');
       const controls = panel.locator('.timeline-controls');
       const next = controls.locator('[data-timeline-next]');
 
@@ -244,7 +270,8 @@ for (const { width, height, floor } of [
           await expect(story(page).locator('.sheet-title')).toHaveCSS('font-size', '36px');
           await expect.poll(async () => (await map.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(floor);
           await expect(timeline).toBeInViewport({ ratio: 1 });
-          expect((await timeline.boundingBox())!.height).toBeLessThanOrEqual(72);
+          expect((await timeline.boundingBox())!.height).toBeLessThanOrEqual(80);
+          await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
           await expect(controls).toBeInViewport({ ratio: 1 });
           await expect(next).toHaveAccessibleName(chapter === set.chapters.at(-1) ? 'Explore any day' : 'Next chapter');
           const before = (await controls.boundingBox())!;
