@@ -244,7 +244,11 @@ for (const { width, height, floor } of [
           await expect(story(page).locator('.sheet-title')).toHaveCSS('font-size', '36px');
           await expect.poll(async () => (await map.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(floor);
           await expect(timeline).toBeInViewport({ ratio: 1 });
-          expect((await timeline.boundingBox())!.height).toBeLessThanOrEqual(72);
+          expect((await timeline.boundingBox())!.height).toBe(44);
+          const caption = panel.locator('[data-timeline-oneline]');
+          await expect(caption).toHaveText(`${formatDay.format(new Date(chapter.date))} · ${chapter.title}`);
+          await expect(caption).toBeInViewport({ ratio: 1 });
+          await expect(timeline.locator('.timeline-label:visible, [data-current-flag]:visible')).toHaveCount(0);
           await expect(controls).toBeInViewport({ ratio: 1 });
           await expect(next).toHaveAccessibleName(chapter === set.chapters.at(-1) ? 'Explore any day' : 'Next chapter');
           const before = (await controls.boundingBox())!;

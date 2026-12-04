@@ -150,10 +150,34 @@ const phoneSheet = document.querySelector<HTMLElement>("[data-sheet]")!;
 const timelineEarlier = timeline.querySelector<HTMLButtonElement>("[data-timeline-earlier]")!;
 const timelineNext = timeline.querySelector<HTMLButtonElement>("[data-timeline-next]")!;
 
+// The phone's one-line caption under the rail: the current day and the item's title, ellipsed to
+// the width it has. It is drawn only on the phone, so the desktop markup and styles stay untouched.
+const oneline = document.createElement("p");
+oneline.className = "timeline-oneline";
+oneline.setAttribute("data-timeline-oneline", "");
+const onelineDate = document.createElement("span");
+onelineDate.className = "oneline-date";
+onelineDate.setAttribute("data-oneline-date", "");
+const onelineSep = document.createElement("span");
+onelineSep.className = "oneline-sep";
+onelineSep.setAttribute("aria-hidden", "true");
+onelineSep.textContent = " \u00B7 ";
+const onelineTitle = document.createElement("span");
+onelineTitle.className = "oneline-title";
+onelineTitle.setAttribute("data-oneline-title", "");
+oneline.append(onelineDate, onelineSep, onelineTitle);
+
 // The phone timeline is the last thing in the sheet, so the report link sits above it, inside
 // the content that scrolls.
 function mountTimeline(): void {
   (desktopLayout.matches ? desktop : phoneSheet).append(timeline);
+  const railRow = timeline.querySelector(".timeline-row");
+  if (desktopLayout.matches) {
+    oneline.remove();
+  } else if (railRow) {
+    // One caption line under the rail, above the buttons.
+    railRow.after(oneline);
+  }
   for (const dot of timeline.querySelectorAll<HTMLElement>(".timeline-dot")) {
     dot.inert = !desktopLayout.matches;
     if (desktopLayout.matches) dot.removeAttribute("aria-hidden");
@@ -218,7 +242,12 @@ function drawTimeline(): void {
     slider.value = String(Math.round(current * 100));
     slider.setAttribute("aria-valuetext", dayLabel(day));
   }
-  placeTimelineLabels();
+  if (desktopLayout.matches) placeTimelineLabels();
+  if (oneline.isConnected) {
+    onelineDate.textContent = dayLabel(day);
+    onelineTitle.textContent =
+      document.querySelector<HTMLElement>('[data-bind="dock-title"]')?.textContent?.trim() ?? "";
+  }
 }
 
 function drawTimelineDots(inner: HTMLElement, window: TimelineWindow): void {
@@ -302,7 +331,10 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
   if (inner?.clientWidth && marker) {
     // Ease between painted endpoints; following the selected dot mid-glide can backtrack.
     const { left, width } = inner.getBoundingClientRect();
-    const start = marker.getBoundingClientRect().x;
+    // The path runs in handle-centre coordinates; on the phone the marker box is centred on the
+    // handle with a negative margin, so subtract it to keep the first frame where the marker is.
+    const start = marker.getBoundingClientRect().x -
+      (desktopLayout.matches ? 0 : parseFloat(getComputedStyle(marker).marginLeft));
     // On the phone, measure the fanned-out dots at the end before putting the old window back.
     if (!desktopLayout.matches) drawTimelineDots(inner, target);
     const end = left + width * paintedHandleAt(inner, endHandle) / 100;

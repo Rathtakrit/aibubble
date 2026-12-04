@@ -307,9 +307,14 @@ test('Zoom', async ({ page, isMobile }) => {
   expect(inside(await box(dateMark(region, middle), 'Selected dot when zoomed in'), visibleIn)).toBe(true);
   const index = ai.indexOf(middle);
   const neighbours = [ai[index - 1], ai[index + 1]];
-  await expect.poll(async () => (await labelBoxes(region, neighbours)).some(label => inside(label, visibleIn)), {
-    message: 'At least one adjacent item should have a readable label within the zoomed-in timeline',
-  }).toBe(true);
+  if (isMobile) {
+    // Option A: the phone draws no floating labels; the caption line under the rail carries the title.
+    await expect(region.locator('[data-timeline-oneline]'), 'Caption line under the phone rail').toBeVisible();
+  } else {
+    await expect.poll(async () => (await labelBoxes(region, neighbours)).some(label => inside(label, visibleIn)), {
+      message: 'At least one adjacent item should have a readable label within the zoomed-in timeline',
+    }).toBe(true);
+  }
   await setZoom(page, false);
   const visibleOut = await box(region, 'Zoomed-out timeline');
   for (const item of [ai[0], ai.at(-1)!]) {
@@ -524,6 +529,18 @@ test('Explore news labels clear the burst day marker', async ({ page, isMobile }
           await expect(burst).toHaveCSS('border-left-style', 'dotted');
           expect(mark.width).toBeGreaterThan(0);
           expect(mark.height).toBe(railBox.height);
+        }
+        if (isMobile) {
+          // Option A: no floating labels or flag; one caption line under the rail carries the day and title.
+          const floating = rail.locator('.timeline-label[data-timeline-id]').filter({ visible: true });
+          await expect(floating, 'No floating news labels on the phone timeline').toHaveCount(0);
+          const flag = rail.locator('[data-current-flag]').filter({ visible: true });
+          await expect(flag, 'No "You are here" flag on the phone timeline').toHaveCount(0);
+          const oneline = timeline(page).locator('[data-timeline-oneline]');
+          await expect(oneline, 'One-line caption under the rail').toBeVisible();
+          const date = new URL(path, 'http://localhost').searchParams.get('date')!;
+          await expect(oneline.locator('[data-oneline-date]')).toHaveText(dateText(date));
+          return;
         }
         const labels = await rail.locator('.timeline-label[data-timeline-id]:visible').evaluateAll(elements =>
           elements.filter(el => el.checkVisibility({ visibilityProperty: true })).map(el => {
@@ -762,6 +779,34 @@ test('Phone only: bottom sheet, tap boxes and smooth handle', async ({ page, isM
   const { start, during, end } = await laterMotion(page, true, 100);
   expect(during, `Handle at 100 ms (start ${start.toFixed(1)}, end ${end.toFixed(1)})`).toBeGreaterThan(Math.min(start, end) + 1);
   expect(during, 'Handle should still be moving at 100 ms').toBeLessThan(Math.max(start, end) - 1);
+});
+
+test('Phone Option A: the thin timeline fits and Earlier/Later change the shown date', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Phone layout only');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/', middle);
+  await page.evaluate(() => document.fonts.ready.then(() => null));
+
+  const region = sheet(page).getByRole('region', { name: 'Timeline', exact: true });
+  await expect(region, 'The bottom sheet should contain a named Timeline region').toBeVisible();
+  // The thin rail, the caption line and the button row together take at most about 150px.
+  const tl = await box(region, 'Phone timeline');
+  expect(tl.height, 'Phone timeline plus buttons').toBeLessThanOrEqual(150);
+
+  // No floating labels or flag; one caption line under the rail carries the day and title.
+  const oneline = region.locator('[data-timeline-oneline]');
+  await expect(oneline, 'One-line caption under the rail').toBeVisible();
+  await expect(oneline.locator('[data-oneline-title]')).toHaveText(middle.title);
+  await expect(oneline).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(region.locator('.timeline-label:visible, [data-current-flag]:visible, .timeline-summary:visible')).toHaveCount(0);
+
+  // Earlier and Later move the day the caption shows, and Later returns it.
+  const shownDate = oneline.locator('[data-oneline-date]');
+  const before = await shownDate.innerText();
+  await step(page, 'Earlier', true).tap();
+  await expect(shownDate).not.toHaveText(before);
+  await step(page, 'Later', true).tap();
+  await expect(shownDate).toHaveText(before);
 });
 
 test('Reduced motion', async ({ page, isMobile }) => {
