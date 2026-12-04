@@ -45,6 +45,7 @@ const formatDay = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 });
 const slider = (page: Page) => page.getByRole('slider', { name: 'Day', exact: true });
+const phoneCurrent = (page: Page) => page.locator('.sheet .phone-timeline-current');
 const story = (page: Page) => page.locator('[data-block="story"]').filter({ visible: true });
 
 function recordErrors(page: Page): string[] {
@@ -61,14 +62,22 @@ async function expectChapter(page: Page, number: number, list = chapters) {
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'story');
   await expect(page.locator('[data-bind="story-kicker"]:visible')).toHaveText(`Chapter ${number}`, { useInnerText: true });
   await expect(story(page).getByRole('heading', { name: chapter.title, exact: true })).toBeVisible();
-  await expect(slider(page)).toHaveAttribute('aria-valuetext', formatDay.format(new Date(chapter.date)));
+  if (page.viewportSize()!.width < 900) {
+    await expect(phoneCurrent(page)).toHaveText(`${formatDay.format(new Date(chapter.date))} · ${chapter.title}`);
+  } else {
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', formatDay.format(new Date(chapter.date)));
+  }
   return chapter;
 }
 
 async function expectExplore(page: Page, day: string) {
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'explore');
   await expect(story(page)).toHaveCount(0);
-  await expect(slider(page)).toHaveAttribute('aria-valuetext', formatDay.format(new Date(day)));
+  if (page.viewportSize()!.width < 900) {
+    await expect(phoneCurrent(page).locator('strong')).toHaveText(formatDay.format(new Date(day)));
+  } else {
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', formatDay.format(new Date(day)));
+  }
 }
 
 test('AI opens the story with bubble tabs but no separate Story tab or Mode switch', async ({ page, isMobile }) => {
@@ -231,7 +240,7 @@ for (const { width, height, floor } of [
       await page.setViewportSize({ width, height });
       const panel = page.locator('.sheet');
       const map = page.locator('.map-bubble svg.bubble-svg');
-      const timeline = panel.locator('.timeline-inner');
+      const timeline = panel.getByRole('region', { name: 'Timeline' });
       const controls = panel.locator('.timeline-controls');
       const next = controls.locator('[data-timeline-next]');
 
@@ -244,7 +253,7 @@ for (const { width, height, floor } of [
           await expect(story(page).locator('.sheet-title')).toHaveCSS('font-size', '36px');
           await expect.poll(async () => (await map.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(floor);
           await expect(timeline).toBeInViewport({ ratio: 1 });
-          expect((await timeline.boundingBox())!.height).toBeLessThanOrEqual(72);
+          expect((await timeline.boundingBox())!.height).toBeLessThanOrEqual(150);
           await expect(controls).toBeInViewport({ ratio: 1 });
           await expect(next).toHaveAccessibleName(chapter === set.chapters.at(-1) ? 'Explore any day' : 'Next chapter');
           const before = (await controls.boundingBox())!;
@@ -735,3 +744,21 @@ test('Explore and Story switch modes with labelled icon buttons', async ({ page 
   await explore.click();
   await expectExplore(page, first.date);
 });
+
+for (const set of sets) {
+  test(`${set.name} phone year strip shows chapters and opens the first chapter of a month`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Phone layout');
+    const first = set.chapters[0];
+    const month = set.chapters.at(-1)!.date.slice(0, 7);
+    const year = month.slice(0, 4);
+    const target = set.chapters.find(chapter => chapter.date.startsWith(month))!;
+    await page.goto(set.path);
+    await expectChapter(page, first.number, set.chapters);
+    await page.getByRole('button', { name: 'Whole timeline', exact: true }).tap();
+    const yearButton = page.getByRole('button', { name: `Show months of ${year} (${set.chapters.filter(chapter => chapter.date.startsWith(year)).length} chapters)` });
+    await yearButton.tap();
+    await page.getByRole('group', { name: `Months of ${year}` }).locator(`[data-month="${month}"]`).tap();
+    await expectChapter(page, target.number, set.chapters);
+    await expect(yearButton).toHaveAttribute('aria-current', 'date');
+  });
+}

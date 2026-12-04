@@ -631,6 +631,13 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             </div>
           )
         }
+        <template data-phone-timeline>
+          <div class="phone-timeline-strip">
+            <div class="phone-timeline-years" role="group" aria-label="Years on the timeline"></div>
+            <div class="phone-timeline-months" role="group" aria-label="Months on the timeline"></div>
+            <p class="phone-timeline-current" aria-live="polite" aria-atomic="true"><strong></strong><span></span></p>
+          </div>
+        </template>
       </section>
     </div>
 

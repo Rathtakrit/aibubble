@@ -1223,18 +1223,90 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 @media (width < 900px) {
   .sheet > .timeline {
     margin-top: 14px;
+    flex: none;
+    min-width: 0;
     overflow-anchor: none;
   }
 
-  .timeline-row { padding-inline: 22px; }
-  .sheet .timeline-strip { display: none; }
-  .sheet .timeline-dot { pointer-events: none; }
-  .timeline-footer { flex-wrap: wrap; gap: 4px 16px; }
+  .sheet .timeline :is(.timeline-row, .timeline-summary, .desktop-timeline-status) { display: none; }
   .timeline-controls { width: 100%; }
   .timeline-controls :is([data-timeline-earlier], [data-timeline-next]) { display: flex; }
   .timeline-controls [data-timeline-earlier] { margin-inline-start: auto; }
-  .desktop-timeline-status { display: none; }
-  .timeline-inner .day-range { touch-action: none; }
+
+  .phone-timeline-strip :is(.phone-timeline-years, .phone-timeline-months) {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .phone-timeline-strip [hidden] { display: none; }
+
+  .phone-timeline-strip button {
+    box-sizing: border-box;
+    flex: 1 0 44px;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font: 600 11px/1 var(--font-sans);
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .phone-timeline-strip button:focus-visible { outline-offset: -4px; }
+
+  .phone-timeline-years { gap: 3px; }
+  .phone-timeline-years button {
+    display: grid;
+    grid-template-rows: auto 10px;
+    justify-items: center;
+    gap: 4px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--paper);
+  }
+  .phone-timeline-years button[aria-pressed="true"] { background: var(--muted); }
+  .phone-timeline-years button[aria-current] { box-shadow: inset 0 0 0 2px var(--ink); }
+  .phone-timeline-years button span {
+    align-self: end;
+    width: 70%;
+    min-width: 26px;
+    background: var(--accent);
+    border-radius: 1px;
+  }
+
+  .phone-timeline-months button {
+    gap: 4px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 10px;
+  }
+  .phone-timeline-months button span {
+    box-sizing: border-box;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .phone-timeline-months button:disabled { cursor: default; }
+  .phone-timeline-months button:disabled span { background: transparent; border: 1px solid var(--rule); }
+  .phone-timeline-months button[data-key-month] span { background: var(--key-date); }
+  .phone-timeline-months button[aria-current] span { border: 0; background: var(--ink); }
+
+  .phone-timeline-current {
+    margin: 0 0 2px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    line-height: 16px;
+    color: var(--ink-2);
+  }
+  .phone-timeline-current strong { color: var(--ink); font-weight: 600; }
 
   body[data-mode="story"] .sheet > .timeline {
     margin-top: 8px;

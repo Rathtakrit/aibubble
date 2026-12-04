@@ -150,6 +150,134 @@ const phoneSheet = document.querySelector<HTMLElement>("[data-sheet]")!;
 const timelineEarlier = timeline.querySelector<HTMLButtonElement>("[data-timeline-earlier]")!;
 const timelineNext = timeline.querySelector<HTMLButtonElement>("[data-timeline-next]")!;
 
+const phoneStrip = phoneSheet.querySelector<HTMLTemplateElement>("[data-phone-timeline]")!
+  .content.firstElementChild!.cloneNode(true) as HTMLElement;
+const yearRow = phoneStrip.querySelector<HTMLElement>(".phone-timeline-years")!;
+const monthRow = phoneStrip.querySelector<HTMLElement>(".phone-timeline-months")!;
+const currentLine = phoneStrip.querySelector<HTMLElement>(".phone-timeline-current")!;
+const monthLabel = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+// Include the early years of the data set, even when the active mode has no entries there.
+const firstYear = Number(news.reduce((first, item) => item.date < first ? item.date : first, FIRST_DAY).slice(0, 4));
+const lastYear = Number(timelineEnd.slice(0, 4));
+const keyDays = new Set(ordered.filter((item) => item.key_date).map((item) => item.date));
+const chapterEvents = inDateOrder(chapters.map((chapter, index) => ({
+  ...chapter, id: String(index).padStart(4, "0"), key_date: keyDays.has(chapter.date),
+})));
+let browsedYear: string | undefined;
+let phoneSelection = "";
+let monthSlots = "";
+
+function revealStripButton(row: HTMLElement, button: HTMLElement | null): void {
+  if (!button) return;
+  const { left, right } = button.getBoundingClientRect();
+  const bounds = row.getBoundingClientRect();
+  if (left < bounds.left) row.scrollLeft += left - bounds.left;
+  else if (right > bounds.right) row.scrollLeft += right - bounds.right;
+}
+
+function stripButton(text: string): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.append(document.createElement("span"));
+  return button;
+}
+
+function drawPhoneTimeline(anchor: NewsItem | null): void {
+  const chapter = chapterIndex === null ? undefined : chapters[chapterIndex];
+  const events = chapter ? chapterEvents : ordered;
+  const selection = `${day}:${chapterIndex ?? ""}:${itemId ?? ""}:${timelineZoomed}`;
+  const changed = selection !== phoneSelection;
+  if (changed) browsedYear = undefined;
+  phoneSelection = selection;
+  const currentMonth = day.slice(0, 7);
+  const currentYear = day.slice(0, 4);
+  const year = browsedYear ?? currentYear;
+  yearRow.hidden = timelineZoomed;
+  const counts = new Map<string, number>();
+  const byMonth = new Map<string, (typeof events)[number][]>();
+  for (const item of events) {
+    const month = item.date.slice(0, 7);
+    const itemYear = month.slice(0, 4);
+    counts.set(itemYear, (counts.get(itemYear) ?? 0) + 1);
+    const list = byMonth.get(month) ?? [];
+    list.push(item);
+    byMonth.set(month, list);
+  }
+  if (!yearRow.firstChild) {
+    for (let y = firstYear; y <= lastYear; y++) {
+      const button = stripButton(String(y));
+      button.dataset.year = String(y);
+      button.addEventListener("click", () => {
+        browsedYear = String(y);
+        drawPhoneTimeline(timelineAnchor());
+      });
+      yearRow.append(button);
+    }
+  }
+  const maxCount = Math.max(1, ...counts.values());
+  for (const button of yearRow.querySelectorAll("button")) {
+    const y = button.dataset.year!;
+    const count = counts.get(y) ?? 0;
+    button.setAttribute("aria-label", `Show months of ${y} (${count} ${chapter ? "chapters" : "items"})`);
+    button.setAttribute("aria-pressed", String(y === year));
+    if (y === currentYear) button.setAttribute("aria-current", "date");
+    else button.removeAttribute("aria-current");
+    button.firstElementChild!.setAttribute("style", `height: ${count ? Math.max(2, Math.round(10 * count / maxCount)) : 0}px`);
+  }
+  if (changed) revealStripButton(yearRow, yearRow.querySelector('[aria-current="date"]'));
+
+  const anchorId = chapter ? chapterEvents.find((item) => item.number === chapter.number)?.id : anchor?.id;
+  const nearbyIds = timelineZoomed ? new Set(timelineWindow(events, anchorId ?? "", scale).ids) : null;
+  const months = nearbyIds
+    ? [...new Set([currentMonth, ...events.filter((item) => nearbyIds.has(item.id)).map((item) => item.date.slice(0, 7))])].sort()
+    : Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  monthRow.setAttribute("aria-label", timelineZoomed ? "Nearby months" : `Months of ${year}`);
+  const slots = months.join(",");
+  const hadMonthFocus = monthRow.contains(document.activeElement);
+  if (slots !== monthSlots) {
+    monthSlots = slots;
+    monthRow.replaceChildren(...months.map((month) => {
+      const label = monthLabel.format(new Date(`${month}-01T00:00:00Z`));
+      const button = stripButton(label[0]);
+      button.dataset.month = month;
+      button.setAttribute("aria-label", label);
+      return button;
+    }));
+    monthRow.scrollLeft = 0;
+  }
+  for (const button of monthRow.querySelectorAll("button")) {
+    const month = button.dataset.month!;
+    const items = byMonth.get(month) ?? [];
+    const first = items[0];
+    button.disabled = !first;
+    button.toggleAttribute("data-key-month", items.some((item) => item.key_date));
+    if (month === currentMonth) button.setAttribute("aria-current", "date");
+    else button.removeAttribute("aria-current");
+    button.onclick = first ? () => {
+      if ("number" in first) goToChapter(first.number - 1);
+      else selectItem(first.id);
+    } : null;
+  }
+  const currentButton = monthRow.querySelector<HTMLButtonElement>('[aria-current="date"]');
+  if (changed) revealStripButton(monthRow, currentButton);
+  if (hadMonthFocus && !monthRow.contains(document.activeElement)) {
+    (currentButton && !currentButton.disabled ? currentButton : timeline.querySelector<HTMLButtonElement>('[data-action="timeline-zoom"]'))
+      ?.focus({ preventScroll: true });
+  }
+  const title = chapter?.title ?? anchor?.title;
+  const date = dayLabel(day);
+  const detail = title ? ` · ${title}` : "";
+  if (currentLine.textContent !== date + detail) {
+    currentLine.firstElementChild!.textContent = date;
+    currentLine.lastElementChild!.textContent = detail;
+  }
+}
+
+function timelineAnchor(): NewsItem | null {
+  return (itemId === null ? null : byId.get(itemId)) ?? latestOnOrBefore(ordered, day);
+}
+
 // The phone timeline is the last thing in the sheet, so the report link sits above it, inside
 // the content that scrolls.
 function mountTimeline(): void {
@@ -159,7 +287,12 @@ function mountTimeline(): void {
     if (desktopLayout.matches) dot.removeAttribute("aria-hidden");
     else dot.setAttribute("aria-hidden", "true");
   }
-  drawTimeline();
+  if (desktopLayout.matches) phoneStrip.remove();
+  else {
+    phoneSelection = "";
+    timeline.prepend(phoneStrip);
+  }
+  updateTimeline(true);
 }
 
 const timelineEvents = ordered;
@@ -250,7 +383,7 @@ function paintedHandleAt(inner: HTMLElement, current: number): number {
 
 function updateTimeline(immediate = false, chapterStep = false): void {
   document.body.dataset.timelineZoomed = String(timelineZoomed);
-  const anchor = (itemId === null ? null : byId.get(itemId)) ?? latestOnOrBefore(ordered, day);
+  const anchor = timelineAnchor();
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action="timeline-zoom"]')) {
     button.setAttribute("aria-pressed", String(timelineZoomed));
     const label = timelineZoomed ? "Whole timeline" : "Zoom in";
@@ -259,6 +392,12 @@ function updateTimeline(immediate = false, chapterStep = false): void {
     button.querySelector("path")?.setAttribute("d", timelineZoomed
       ? "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
       : "M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5");
+  }
+  if (!desktopLayout.matches) {
+    if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
+    timelineFrame = null;
+    drawPhoneTimeline(anchor);
+    return;
   }
   glideTimeline(anchor?.id ?? timelineEvents[0]?.id ?? "", immediate, chapterStep);
 }
@@ -792,7 +931,7 @@ function leaveStory(date: string, soon = false): void {
   resetZoom();
   day = date;
   render(soon);
-  if (!soon) focusVisible("[data-slider]");
+  if (!soon) focusVisible(desktopLayout.matches ? "[data-slider]" : '[data-action="timeline-story"]');
 }
 
 function openStoryList(open: boolean): void {
