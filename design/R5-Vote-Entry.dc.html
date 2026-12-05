@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vote · where the button sits</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Instrument+Serif&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1E3A8A}a:hover{color:#142A66}
+</style>
+</helmet>
+<div style="width: 1440px; height: 640px; box-sizing: border-box; background: #F5EFE3; color: #1B1A17; font-family: 'Instrument Sans', sans-serif; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; padding: 32px 40px">
+
+  <div style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #1B1A17; padding-top: 16px">
+    <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #B01E28">1 · End of story</span>
+    <span style="font-size: 13px; color: #57534B">Chapter 9 · [date]</span>
+    <h1 style="margin: 0; font-family: 'Instrument Serif', serif; font-weight: 400; font-size: 40px; line-height: 1.05">[Last chapter title]</h1>
+    <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #2E2B26">[Last chapter text, 60–120 words. The bubble picture beside it shows today.]</p>
+    <span style="font-size: 13px; color: #57534B; text-decoration: underline">[Publisher] · [date] ↗</span>
+    <div style="display: flex; gap: 12px; flex-wrap: wrap">
+      <span style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border: 1px solid #1B1A17; border-radius: 999px; font-size: 15px">← Earlier</span>
+      <span style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px; border: 1px solid #1E3A8A; background: #1E3A8A; color: #F5EFE3; border-radius: 999px; font-size: 15px; font-weight: 600">Your guess: will it pop? →</span>
+    </div>
+    <p style="margin: 0; font-size: 14px; color: #57534B">On the last chapter, “Next chapter” becomes this. It opens the vote card in the same column, like a tenth page. Phone: same button in the sheet.</p>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #1B1A17; padding-top: 16px">
+    <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #B01E28">2a · Explore, in the header</span>
+    <div style="display: flex; align-items: center; justify-content: space-between; border: 1px solid #CFC5B2; padding: 8px 14px; gap: 12px">
+      <span style="font-family: 'Instrument Serif', serif; font-style: italic; font-size: 24px">Bubble</span>
+      <div style="display: flex; align-items: center; gap: 14px; font-size: 13px">
+        <span style="text-decoration: underline; text-decoration-color: #1E3A8A; text-decoration-thickness: 2px; text-underline-offset: 5px">AI</span>
+        <span style="opacity: .6">Dot-com</span>
+        <span style="opacity: .6">Housing</span>
+        <span style="opacity: .6">Compare</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid #1E3A8A; color: #1E3A8A; border-radius: 999px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: #B01E28"></span>Vote</span>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 14px; color: #57534B">Always one tap away on every page. Opens the card as a dialog (desktop) or a full sheet (phone). The tap area is 44 px; the drawn pill is smaller.</p>
+    <p style="margin: 0; font-size: 14px; color: #57534B">Cost: one more item in a nav that already wraps on phone.</p>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #1B1A17; padding-top: 16px">
+    <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #B01E28">2b · Explore, on the last day</span>
+    <span style="font-size: 13px; color: #57534B">[Latest news item]</span>
+    <h1 style="margin: 0; font-family: 'Instrument Serif', serif; font-weight: 400; font-size: 32px; line-height: 1.05">[Latest headline]</h1>
+    <span style="font-size: 13px; color: #57534B; text-decoration: underline">[Publisher] · [date] ↗</span>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #CFC5B2; border-bottom: 1px solid #CFC5B2; padding: 6px 0">
+      <span style="font-family: 'Instrument Serif', serif; font-size: 22px">That’s today. Will it pop?</span>
+      <span style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid #1B1A17; border-radius: 999px; font-size: 14px; font-weight: 500">Guess →</span>
+    </div>
+    <p style="margin: 0; font-size: 14px; color: #57534B">Shows only when the timeline reaches the newest item, so the question lands after the facts. Quieter, but people who never reach the end never see it.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":640}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

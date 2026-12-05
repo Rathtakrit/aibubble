@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vote A · Timeline of guesses</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Instrument+Serif&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1E3A8A}a:hover{color:#142A66}
+button{font-family:'Instrument Sans',sans-serif;cursor:pointer}
+button:disabled{cursor:default}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 100%; box-sizing: border-box; background: #F5EFE3; color: #1B1A17; font-family: 'Instrument Sans', sans-serif; padding: 28px 28px 24px; display: flex; flex-direction: column; gap: 14px">
+
+  <p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #57534B">Your guess</p>
+  <h2 style="margin: 0; font-family: 'Instrument Serif', serif; font-weight: 400; font-size: 34px; line-height: 1.05">When will the AI bubble pop?</h2>
+
+  <sc-if value="{{ asking }}" hint-placeholder-val="{{ true }}">
+    <p style="margin: 0; font-size: 14px; color: #57534B">Pick one. One guess per visitor; you can change it later.</p>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <sc-for list="{{ choices }}" as="c" hint-placeholder-count="3">
+        <button type="button" onClick="{{ c.pick }}" aria-pressed="{{ c.pressed }}" style="{{ c.style }}">
+          <span style="{{ c.dot }}"></span><span>{{ c.label }}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{ showPicker }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #CFC5B2; padding-top: 12px">
+        <span style="font-size: 13px; font-weight: 600; color: #57534B">Year</span>
+        <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px">
+          <sc-for list="{{ years }}" as="y" hint-placeholder-count="10">
+            <button type="button" onClick="{{ y.pick }}" aria-pressed="{{ y.pressed }}" style="{{ y.style }}">{{ y.label }}</button>
+          </sc-for>
+        </div>
+        <span style="font-size: 13px; font-weight: 600; color: #57534B">Month</span>
+        <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px">
+          <sc-for list="{{ months }}" as="m" hint-placeholder-count="12">
+            <button type="button" onClick="{{ m.pick }}" aria-pressed="{{ m.pressed }}" style="{{ m.style }}">{{ m.label }}</button>
+          </sc-for>
+        </div>
+      </div>
+    </sc-if>
+
+    <button type="button" onClick="{{ cast }}" disabled="{{ cantCast }}" style="{{ castStyle }}">Cast my guess</button>
+  </sc-if>
+
+  <sc-if value="{{ done }}" hint-placeholder-val="{{ false }}">
+    <p style="margin: 0; font-size: 14px; color: #57534B">Every dot is 5 guesses, placed on the month people picked.</p>
+    <svg viewBox="0 0 400 168" width="100%" role="img" aria-label="{{ chartLabel }}" style="display: block; overflow: visible">
+      <line x1="0" y1="132" x2="400" y2="132" stroke="#1B1A17" stroke-width="1.5"></line>
+      <line x1="44" y1="40" x2="44" y2="140" stroke="#1B1A17" stroke-width="1" stroke-dasharray="3 3"></line>
+      <text x="44" y="34" text-anchor="middle" font-size="11" fill="#57534B">Today</text>
+      <line x1="354" y1="132" x2="354" y2="132" stroke="#CFC5B2"></line>
+      <circle cx="20" cy="{{ alreadyCy }}" r="{{ alreadyR }}" fill="#B01E28" fill-opacity="0.14" stroke="#B01E28" stroke-width="1.5"></circle>
+      <circle cx="378" cy="{{ neverCy }}" r="{{ neverR }}" fill="#57534B" fill-opacity="0.12" stroke="#57534B" stroke-width="1.5" stroke-dasharray="3 2"></circle>
+      <sc-for list="{{ dots }}" as="d" hint-placeholder-count="60">
+        <circle cx="{{ d.x }}" cy="{{ d.y }}" r="2.6" fill="#1E3A8A" fill-opacity="{{ d.o }}"></circle>
+      </sc-for>
+      <line x1="{{ medianX }}" y1="52" x2="{{ medianX }}" y2="132" stroke="#B01E28" stroke-width="1.5"></line>
+      <text x="{{ medianX }}" y="46" text-anchor="middle" font-size="12" font-weight="600" fill="#B01E28">Middle guess · {{ medianLabel }}</text>
+      <circle cx="{{ youX }}" cy="{{ youY }}" r="6" fill="none" stroke="#1B1A17" stroke-width="1.5"></circle>
+      <text x="{{ youX }}" y="{{ youLabelY }}" text-anchor="middle" font-size="11" font-weight="600" fill="#1B1A17">You</text>
+      <text x="20" y="150" text-anchor="middle" font-size="11" fill="#57534B">Popped</text>
+      <sc-for list="{{ ticks }}" as="t" hint-placeholder-count="5">
+        <text x="{{ t.x }}" y="150" text-anchor="middle" font-size="11" fill="#57534B">{{ t.label }}</text>
+      </sc-for>
+      <text x="378" y="150" text-anchor="middle" font-size="11" fill="#57534B">Never</text>
+    </svg>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid #CFC5B2; padding-top: 10px">
+      <sc-for list="{{ tallies }}" as="t" hint-placeholder-count="3">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="{{ t.numStyle }}">{{ t.pct }}</span>
+          <span style="font-size: 13px; color: #57534B">{{ t.label }}</span>
+        </div>
+      </sc-for>
+    </div>
+    <p style="margin: 0; font-size: 14px">Your guess: <strong>{{ yourLabel }}</strong> · <button type="button" onClick="{{ change }}" style="border: 0; background: transparent; padding: 0; min-height: 44px; color: #1E3A8A; font-size: 14px; text-decoration: underline; text-underline-offset: 3px">Change</button></p>
+  </sc-if>
+
+  <p style="margin: 0; font-size: 13px; color: #57534B; border-top: 1px solid #CFC5B2; padding-top: 8px">Visitors' guesses, not a forecast. [1,200] guesses so far (sample).</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":460,"height":760}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { step: 'ask', choice: null, year: null, month: null }; }
+  renderVals() {
+    const s = this.state, ink = '#1B1A17', paper = '#F5EFE3';
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const QN = ['Jan–Mar','Apr–Jun','Jul–Sep','Oct–Dec'];
+    const opts = [
+      { id: 'already', label: 'It already popped', dot: 'width:12px;height:12px;border-radius:50%;background:#B01E28;flex-shrink:0' },
+      { id: 'never', label: 'It won’t pop', dot: 'width:10px;height:10px;border-radius:50%;border:1.5px dashed #57534B;flex-shrink:0' },
+      { id: 'when', label: 'It will pop in…', dot: 'width:12px;height:12px;border-radius:50%;background:#1E3A8A;flex-shrink:0' }
+    ];
+    const choices = opts.map(o => {
+      const on = s.choice === o.id;
+      return { ...o, pressed: on ? 'true' : 'false', pick: () => this.setState({ choice: o.id }),
+        style: 'display:flex;align-items:center;gap:12px;min-height:52px;padding:0 18px;border-radius:999px;font-size:16px;text-align:left;border:1px solid ' + (on ? ink : '#CFC5B2') + ';background:' + (on ? '#FBF7EF' : 'transparent') + ';color:' + ink + ';font-weight:' + (on ? 600 : 500) + (on ? ';box-shadow:inset 0 0 0 1px ' + ink : '') };
+    });
+    const pill = (on, off) => 'min-height:44px;padding:0;border-radius:999px;font-size:14px;font-weight:' + (on ? 600 : 500) + ';border:1px solid ' + (on ? ink : '#CFC5B2') + ';background:' + (on ? ink : 'transparent') + ';color:' + (on ? paper : ink) + (off ? ';opacity:.35' : '');
+    const years = []; for (let y = 2027; y <= 2036; y++) years.push({ label: String(y), pressed: s.year === y ? 'true' : 'false', style: pill(s.year === y), pick: () => this.setState({ year: y }) });
+    const months = MONTHS.map((m, i) => ({ label: m, pressed: s.month === i ? 'true' : 'false', style: pill(s.month === i), pick: () => this.setState({ month: i }) }));
+    const cantCast = !s.choice || (s.choice === 'when' && (s.year === null || s.month === null));
+    const castStyle = 'align-self:flex-start;min-height:44px;padding:0 22px;border-radius:999px;font-size:15px;font-weight:600;border:1px solid #1E3A8A;background:#1E3A8A;color:' + paper + (cantCast ? ';opacity:.35' : '');
+
+    // Sample votes: 216 popped, 288 never, 696 spread by quarter, 2027–2035.
+    const Q = 36, total = 696, w = [];
+    for (let q = 0; q < Q; q++) w.push(Math.exp(-((q - 6) ** 2) / 32) + 0.25 * Math.exp(-((q - 16) ** 2) / 128));
+    const ws = w.reduce((a, b) => a + b, 0);
+    const counts = w.map(x => Math.round(x / ws * total));
+    const qx = q => 56 + q * 8.2;
+    const dots = [];
+    counts.forEach((c, q) => { const n = Math.round(c / 5); for (let k = 0; k < n; k++) dots.push({ x: qx(q), y: 128 - k * 6.2, o: 0.75 }); });
+    let acc = 0, mq = 0; for (let q = 0; q < Q; q++) { acc += counts[q]; if (acc >= total / 2) { mq = q; break; } }
+    const rOf = n => Math.sqrt(n / 5) * 2.6;
+    const alreadyR = rOf(216), neverR = rOf(288);
+    let youX = qx(mq), youY = 128, label = '';
+    if (s.choice === 'already') { youX = 20; youY = 131 - alreadyR * 2 - 6; label = 'It already popped'; }
+    else if (s.choice === 'never') { youX = 378; youY = 131 - neverR * 2 - 6; label = 'It won’t pop'; }
+    else if (s.year !== null) {
+      const q = Math.min(Q - 1, (s.year - 2027) * 4 + Math.floor(s.month / 3));
+      youX = qx(q); youY = 128 - Math.max(0, Math.round(counts[q] / 5) - 1) * 6.2;
+      label = MONTHS[s.month] + ' ' + s.year;
+    }
+    const pct = n => Math.round(n / 1200 * 100) + '%';
+    const num = c => 'font-family:Instrument Serif,serif;font-size:30px;line-height:1;color:' + c;
+    return {
+      asking: s.step === 'ask', done: s.step === 'done', showPicker: s.choice === 'when',
+      choices, years, months, cantCast, castStyle,
+      cast: () => { if (!cantCast) this.setState({ step: 'done' }); },
+      change: () => this.setState({ step: 'ask' }),
+      dots, alreadyR, neverR, alreadyCy: 132 - alreadyR, neverCy: 132 - neverR,
+      medianX: qx(mq), medianLabel: QN[mq % 4] + ' ' + (2027 + Math.floor(mq / 4)),
+      youX, youY: youY, youLabelY: youY - 10,
+      ticks: [0, 8, 16, 24, 32].map(q => ({ x: qx(q), label: String(2027 + q / 4) })),
+      tallies: [
+        { pct: pct(216), label: 'already popped', numStyle: num('#B01E28') },
+        { pct: pct(696), label: 'will pop later', numStyle: num('#1E3A8A') },
+        { pct: pct(288), label: 'won’t pop', numStyle: num('#57534B') }
+      ],
+      yourLabel: label,
+      chartLabel: 'Guesses on a line from already popped, through each quarter to 2035, to never. The middle guess is ' + QN[mq % 4] + ' ' + (2027 + Math.floor(mq / 4)) + '.'
+    };
+  }
+}
+</script>
+</body>
+</html>
