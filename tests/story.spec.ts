@@ -156,7 +156,16 @@ for (const set of sets) {
         else await next.click();
       }
     }
-    await expect(explore).toBeVisible();
+    const desktopAi = !isMobile && set.name === 'AI';
+    const exploreFromLastChapter = desktopAi
+      ? page.locator('.timeline-controls').getByRole('button', { name: 'Explore any day', exact: true })
+      : explore;
+    if (desktopAi) {
+      await expect(card.getByRole('button', { name: 'Your guess: will it pop? →', exact: true })).toBeVisible();
+      await expect(explore).toHaveCount(0);
+      await expectIconButton(exploreFromLastChapter, 'Explore any day');
+    }
+    await expect(exploreFromLastChapter).toBeVisible();
     if (isMobile) {
       await expectIconButton(explore, 'Explore any day');
       const cards = page.getByRole('group', { name: 'Chapters' }).getByRole('button');
@@ -172,7 +181,7 @@ for (const set of sets) {
     // The worker must have drawn the bubble before checking for runtime errors.
     await expect(page.locator('[data-bubble] .bubble').filter({ visible: true }).first()).toBeVisible();
     if (isMobile) await explore.tap();
-    else await explore.click();
+    else await exploreFromLastChapter.click();
     await expectExplore(page, list.at(-1)!.date);
     expect(errors).toEqual([]);
   });

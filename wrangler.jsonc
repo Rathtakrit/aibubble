@@ -2,8 +2,17 @@
 {
   "name": "will-it-pop",
   "compatibility_date": "2026-11-01",
+  "main": "worker/index.ts",
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    "run_worker_first": ["/api/*"]
   },
+  // The owner creates the database and pastes its ID here before merging.
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "will-it-pop-votes",
+    "database_id": "OWNER-FILLS-IN",
+    "migrations_dir": "migrations"
+  }],
   "previews": {}
 }
