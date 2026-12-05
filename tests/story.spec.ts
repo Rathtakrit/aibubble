@@ -75,7 +75,10 @@ async function expectChapter(page: Page, number: number, list = chapters) {
   if (await currentCard(page).isVisible()) {
     await expect(currentCard(page)).toHaveAttribute('data-chapter', String(number));
     await expect(currentCard(page).locator('time')).toHaveText(formatDay.format(new Date(chapter.date)));
-    await expect(currentCard(page).locator('span')).toHaveText(chapter.title);
+    await expect(currentCard(page)).toHaveAttribute(
+      'aria-label',
+      `Chapter ${number}: ${formatDay.format(new Date(chapter.date))}, ${chapter.title}`,
+    );
   }
   return chapter;
 }

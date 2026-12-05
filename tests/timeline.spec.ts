@@ -726,13 +726,14 @@ for (const [width, height] of [[390, 844], [360, 780]]) {
     const cards = await eventCards(page).evaluateAll(elements => elements.map(card => {
       const bounds = card.getBoundingClientRect();
       const date = card.querySelector('time')!.getBoundingClientRect();
-      const title = card.querySelector('span')!.getBoundingClientRect();
-      return { x: bounds.x, width: bounds.width, height: bounds.height, dateBottom: date.bottom, titleTop: title.top, titleBottom: title.bottom, bottom: bounds.bottom };
+      return { id: card.getAttribute('data-news'), x: bounds.x, width: bounds.width, height: bounds.height, top: bounds.top, bottom: bounds.bottom, dateTop: date.top, dateBottom: date.bottom, label: card.getAttribute('aria-label') };
     }));
     for (const [i, card] of cards.entries()) {
+      const item = ai.find(entry => entry.id === card.id)!;
       expect(Math.min(card.width, card.height)).toBeGreaterThanOrEqual(44);
-      expect(card.dateBottom).toBeLessThanOrEqual(card.titleTop);
-      expect(card.titleBottom).toBeLessThan(card.bottom);
+      expect(card.dateTop).toBeGreaterThanOrEqual(card.top);
+      expect(card.dateBottom).toBeLessThanOrEqual(card.bottom);
+      expect(card.label).toBe(`${dateText(item.date)}, ${item.title}`);
       if (i > 0) expect(card.x).toBeGreaterThanOrEqual(cards[i - 1].x + cards[i - 1].width);
     }
     const target = eventCards(page).last();
