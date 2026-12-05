@@ -62,11 +62,10 @@ function dot(region: Locator, item: Item) {
   });
 }
 
-// On phone the painted dates are not controls. Locate the mark by its data-backed identity,
-// then exercise the Day rail at the mark's screen position.
-function paintedDate(region: Locator, item: Item) {
-  return region.locator(`[data-news=${JSON.stringify(item.id)}]`);
-}
+const cardRow = (page: Page) => timeline(page).locator('.phone-timeline-cards');
+const eventCards = (page: Page) => cardRow(page).getByRole('button');
+const currentCard = (page: Page) => cardRow(page).locator('[aria-current="true"]');
+const progress = (page: Page) => timeline(page).getByRole('progressbar', { name: 'Position in the whole timeline' });
 
 function step(page: Page, direction: 'Earlier' | 'Later', phone: boolean) {
   if (phone) return timeline(page).getByRole('button', { name: direction, exact: true });
@@ -83,11 +82,16 @@ async function open(page: Page, path = '/', item?: Item) {
 
 async function shown(page: Page, item: Item) {
   const card = page.getByRole('main').or(sheet(page));
-  const text = card.getByText(item.title, { exact: true }).filter({ visible: true });
+  const text = card.getByRole('heading', { name: item.title, exact: true });
   await expect(text.first(), `Selected news title: ${item.title}`).toBeVisible();
   const date = card.getByText(dateText(item.date), { exact: false }).filter({ visible: true });
   const sliderDate = daySlider(page).and(page.locator(`[aria-valuetext="${dateText(item.date)}"]`));
-  await expect(date.or(sliderDate).first(), `Selected date: ${dateText(item.date)}`).toBeVisible();
+  if (await currentCard(page).isVisible()) {
+    await expect(currentCard(page)).toHaveAttribute('data-news', item.id);
+    await expect(progress(page)).toHaveAttribute('aria-valuetext', dateText(item.date));
+  } else {
+    await expect(date.or(sliderDate).first(), `Selected date: ${dateText(item.date)}`).toBeVisible();
+  }
 }
 
 async function box(locator: Locator, message: string): Promise<Box> {
@@ -198,6 +202,7 @@ function recordErrors(page: Page) {
 
 for (const { path, items } of [{ path: '/', items: ai }, { path: '/past/dotcom', items: dotcom }]) {
   test(`Drag: ${path}`, async ({ page, context, isMobile }) => {
+    test.skip(isMobile, 'Calendar rail is desktop only');
     await open(page, path, items[0]);
     const slider = daySlider(page);
     // Phone versions can have a Day slider in the sheet but no phone zoom control.
@@ -252,9 +257,18 @@ test('Before first / after last', async ({ page, isMobile }) => {
   await open(page, '/', middle);
   await setZoom(page, false);
   const region = timeline(page);
+  if (isMobile) {
+    await eventCards(page).first().tap();
+    await shown(page, ai[0]);
+    await expect(step(page, 'Earlier', true)).toBeDisabled();
+    await eventCards(page).last().tap();
+    await shown(page, ai.at(-1)!);
+    await expect(step(page, 'Later', true)).toBeDisabled();
+    return;
+  }
   const rail = await box(region.getByRole('slider', { name: 'Day', exact: true }), 'Timeline line (Day slider)');
-  const first = await box(isMobile ? paintedDate(region, ai[0]) : dot(region, ai[0]), 'First dot in whole timeline');
-  const last = await box(isMobile ? paintedDate(region, ai.at(-1)!) : dot(region, ai.at(-1)!), 'Last dot in whole timeline');
+  const first = await box(dot(region, ai[0]), 'First dot in whole timeline');
+  const last = await box(dot(region, ai.at(-1)!), 'Last dot in whole timeline');
   const left = rail.x + 1;
   const right = rail.x + rail.width - 1;
   expect.soft(left, 'The line should extend to the left of the first dot').toBeLessThan(center(first));
@@ -277,14 +291,9 @@ test('Click a dot', async ({ page, isMobile }) => {
       if (hasTimeline) await setZoom(page, true);
       else await expect(daySlider(page), 'The phone sheet should expose the Day slider').toBeVisible();
       if (isMobile) {
-        const slider = daySlider(page);
-        await slider.scrollIntoViewIfNeeded();
-        const mark = paintedDate(timeline(page), item);
-        await expect(mark).toBeVisible();
-        const rail = await box(slider, 'Day slider');
-        await page.touchscreen.tap(await dotX(mark), rail.y + rail.height / 2);
+        await dot(timeline(page), item).tap();
         await shown(page, item);
-        await expect.poll(async () => Math.abs(await handleX(slider) - await dotX(mark))).toBeLessThanOrEqual(6);
+        await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
         return;
       }
       const control = dot(hasTimeline ? timeline(page) : sheet(page), item);
@@ -302,7 +311,18 @@ test('Zoom', async ({ page, isMobile }) => {
   await open(page, '/', middle);
   const region = timeline(page);
   await setZoom(page, true);
-  const dateMark = isMobile ? paintedDate : dot;
+  if (isMobile) {
+    const index = ai.indexOf(middle);
+    await expect(eventCards(page)).toHaveCount(7);
+    await expect(eventCards(page).locator('time')).toHaveText(ai.slice(index - 3, index + 4).map(item => dateText(item.date)));
+    const value = await progress(page).getAttribute('value');
+    await setZoom(page, false);
+    await expect(eventCards(page)).toHaveCount(ai.length);
+    await expect(progress(page)).toHaveAttribute('value', value!);
+    await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
+    return;
+  }
+  const dateMark = dot;
   const visibleIn = await box(region, 'Zoomed-in timeline');
   expect(inside(await box(dateMark(region, middle), 'Selected dot when zoomed in'), visibleIn)).toBe(true);
   const index = ai.indexOf(middle);
@@ -388,10 +408,12 @@ function expectOneRing(rings: number[]) {
 }
 
 test('One red ring on a chapter step', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The ring is desktop only');
   expectOneRing(await chapterStepFrames(page, isMobile, 10, 'rings'));
 });
 
 test('One red ring while stepping between news items', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The ring is desktop only');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await open(page, '/', middle);
   for (const [direction, item] of [['Later', ai[ai.indexOf(middle) + 1]], ['Earlier', middle]] as const) {
@@ -402,6 +424,7 @@ test('One red ring while stepping between news items', async ({ page, isMobile }
 });
 
 test('Marker moves one way on a chapter step', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The marker is desktop only');
   const positions = await chapterStepFrames(page, isMobile, 7, 'marker');
   const direction = Math.sign(positions.at(-1)! - positions[0]) || 1;
   let furthest = positions[0] * direction;
@@ -444,6 +467,10 @@ test('Line keeps its width', async ({ page, isMobile }) => {
     }
     await page.waitForTimeout(1_000);
   }
+  if (isMobile) {
+    expect((await box(cardRow(page), 'Card row')).width).toBe((await box(timeline(page), 'Timeline')).width);
+    return;
+  }
   const { lineWidth, rowWidth } = await page.locator('.timeline-row > [data-timeline]').evaluate(line => {
     const row = line.parentElement!;
     const { paddingLeft, paddingRight } = getComputedStyle(row);
@@ -456,7 +483,8 @@ test('Line keeps its width', async ({ page, isMobile }) => {
     .toBeLessThanOrEqual(1);
 });
 
-test('Labels', async ({ page }) => {
+test('Labels', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Floating rail labels are desktop only');
   await open(page, '/', middle);
   const region = timeline(page);
   await page.evaluate(() => document.fonts.ready.then(() => null));
@@ -501,7 +529,8 @@ test('Historical Explore fits the desktop viewport without page scroll', async (
 
 test('Explore news labels clear the burst day marker', async ({ page, isMobile }) => {
   const aiAnchor = ai.find(item => item.date === '2023-10-17')!;
-  const sizes = isMobile ? [[390, 844], [360, 780]] : [[1440, 900]];
+  test.skip(isMobile, 'The burst marker is desktop only');
+  const sizes = [[1440, 900]];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     for (const [name, path] of [
@@ -634,7 +663,7 @@ for (const [width, height] of [[390, 844], [360, 780]]) {
     await expect(panel).toHaveAttribute('data-sheet-state', 'docked');
     await expect(panel.locator(':scope > :visible')).toHaveCount(3);
     await expect(panel.locator('.dock-title')).toHaveText(middle.title);
-    await expect(daySlider(page)).toBeInViewport({ ratio: 1 });
+    await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
     const controls = timeline(page).locator('.timeline-controls');
     await expect(controls).toBeInViewport({ ratio: 1 });
     await expect(controls.getByRole('button')).toHaveCount(5);
@@ -686,49 +715,55 @@ for (const [width, height] of [[390, 844], [360, 780]]) {
 }
 
 for (const [width, height] of [[390, 844], [360, 780]]) {
-  test(`phone at ${width}x${height}: close news dots have room to tap`, async ({ page, isMobile }) => {
+  test(`phone at ${width}x${height}: news cards have separate tap targets and readable text`, async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Phone layout');
     const anchor = ai.find(item => item.date === '2023-10-17')!;
-    const region = timeline(page);
-    const slider = daySlider(page);
     await page.setViewportSize({ width, height });
-
-    const openWindow = async () => {
-      await open(page, `/?date=${anchor.date}`);
-      await page.evaluate(() => document.fonts.ready.then(() => null));
-      await slider.scrollIntoViewIfNeeded();
-    };
-    await openWindow();
-    expect(await zoomState(page), 'Explore opens with the timeline zoomed in').toBe(true);
-
-    const dots = await region.locator('.timeline-dot[data-news]:visible').all();
-    const marks = await Promise.all(dots.map(async mark => ({
-      id: (await mark.getAttribute('data-news'))!, x: await dotX(mark),
-    })));
-    marks.sort((a, b) => a.x - b.x);
-    expect(marks.length, 'Several news dots in the zoom window').toBeGreaterThanOrEqual(3);
-    for (const [index, mark] of marks.entries()) {
-      const previous = marks[index - 1];
-      if (previous) {
-        expect(mark.x - previous.x, `Gap between ${previous.id} and ${mark.id}`).toBeGreaterThanOrEqual(43);
-      }
+    await open(page, `/?date=${anchor.date}`);
+    await expect(daySlider(page)).toBeHidden();
+    await expect(timeline(page).locator('[data-current-flag], .timeline-label, .timeline-dot, [data-timeline-summary]').filter({ visible: true })).toHaveCount(0);
+    await expect(eventCards(page)).toHaveCount(7);
+    const cards = await eventCards(page).evaluateAll(elements => elements.map(card => {
+      const bounds = card.getBoundingClientRect();
+      const date = card.querySelector('time')!.getBoundingClientRect();
+      const title = card.querySelector('span')!.getBoundingClientRect();
+      return { x: bounds.x, width: bounds.width, height: bounds.height, dateBottom: date.bottom, titleTop: title.top, titleBottom: title.bottom, bottom: bounds.bottom };
+    }));
+    for (const [i, card] of cards.entries()) {
+      expect(Math.min(card.width, card.height)).toBeGreaterThanOrEqual(44);
+      expect(card.dateBottom).toBeLessThanOrEqual(card.titleTop);
+      expect(card.titleBottom).toBeLessThan(card.bottom);
+      if (i > 0) expect(card.x).toBeGreaterThanOrEqual(cards[i - 1].x + cards[i - 1].width);
     }
-
-    for (const [index, mark] of marks.entries()) {
-      // Selecting an item recentres the zoom window, so start each tap from the same date.
-      if (index > 0) await openWindow();
-      const target = region.locator(`.timeline-dot[data-news=${JSON.stringify(mark.id)}]`);
-      await expect(target).toBeVisible();
-      const rail = await box(slider, 'Day slider');
-      await page.touchscreen.tap(await dotX(target), rail.y + rail.height / 2);
-      await expect.poll(() => new URL(page.url()).searchParams.get('news'), {
-        message: `Tap at the painted centre should select ${mark.id}`,
-      }).toBe(mark.id);
-    }
+    const target = eventCards(page).last();
+    const id = await target.getAttribute('data-news');
+    await target.tap();
+    await shown(page, ai.find(item => item.id === id)!);
+    await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
+    await eventCards(page).first().focus();
+    await page.keyboard.press('Tab');
+    await expect(eventCards(page).nth(1)).toBeFocused();
+    await expect(eventCards(page).nth(1)).toHaveCSS('box-shadow', 'rgb(30, 58, 138) 0px 0px 0px 2px inset');
   });
 }
 
-test('Phone only: bottom sheet, tap boxes and smooth handle', async ({ page, isMobile }) => {
+test('Phone timeline fits in 150px and Earlier and Later show the adjacent dates', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Phone layout');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const previous = [...ai.slice(0, ai.indexOf(middle))].reverse().find(item => item.date !== middle.date)!;
+  const next = ai[ai.indexOf(previous) + 1];
+  await open(page, '/', next);
+  expect((await box(timeline(page), 'Phone timeline including controls')).height).toBeLessThanOrEqual(150);
+  await expect(progress(page)).toHaveCSS('height', '4px');
+  await step(page, 'Earlier', true).tap();
+  await expect(currentCard(page).locator('time')).toHaveText(dateText(previous.date));
+  await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
+  await step(page, 'Later', true).tap();
+  await expect(currentCard(page).locator('time')).toHaveText(dateText(next.date));
+  await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
+});
+
+test('Phone only: bottom sheet and control tap targets', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Phone layout only');
   await open(page, '/', ai[0]);
   const region = sheet(page).getByRole('region', { name: 'Timeline', exact: true });
@@ -758,24 +793,28 @@ test('Phone only: bottom sheet, tap boxes and smooth handle', async ({ page, isM
     await expect(step(page, 'Later', true)).toHaveAttribute('title', 'Later');
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  expect((await box(daySlider(page), 'Day slider tap area')).height).toBeGreaterThanOrEqual(44);
-  const { start, during, end } = await laterMotion(page, true, 100);
-  expect(during, `Handle at 100 ms (start ${start.toFixed(1)}, end ${end.toFixed(1)})`).toBeGreaterThan(Math.min(start, end) + 1);
-  expect(during, 'Handle should still be moving at 100 ms').toBeLessThan(Math.max(start, end) - 1);
+  await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
 });
 
 test('Reduced motion', async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  if (isMobile) {
+    await open(page, '/', ai.at(-2)!);
+    await step(page, 'Later', true).tap();
+    await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
+    await shown(page, ai.at(-1)!);
+    return;
+  }
   const { during, end } = await laterMotion(page, isMobile, 50);
   expect(Math.abs(during - end), 'Handle should be at its final position after 50 ms').toBeLessThanOrEqual(1);
 });
 
-test('No console errors', async ({ page }) => {
+test('No console errors', async ({ page, isMobile }) => {
   const errors = recordErrors(page);
   for (const path of ['/', '/past/dotcom', '/past/housing']) {
     await test.step(path, async () => {
       await open(page, path);
-      await expect(daySlider(page), `Explore Day slider on ${path}`).toBeVisible();
+      await expect(isMobile ? progress(page) : daySlider(page), `Explore timeline on ${path}`).toBeVisible();
       await page.waitForLoadState('networkidle');
     });
   }

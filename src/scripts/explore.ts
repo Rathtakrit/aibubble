@@ -149,21 +149,96 @@ const desktop = timeline.parentElement!;
 const phoneSheet = document.querySelector<HTMLElement>("[data-sheet]")!;
 const timelineEarlier = timeline.querySelector<HTMLButtonElement>("[data-timeline-earlier]")!;
 const timelineNext = timeline.querySelector<HTMLButtonElement>("[data-timeline-next]")!;
+let phoneEvents: ReturnType<typeof createPhoneEvents> | undefined;
 
 // The phone timeline is the last thing in the sheet, so the report link sits above it, inside
 // the content that scrolls.
 function mountTimeline(): void {
   (desktopLayout.matches ? desktop : phoneSheet).append(timeline);
-  for (const dot of timeline.querySelectorAll<HTMLElement>(".timeline-dot")) {
-    dot.inert = !desktopLayout.matches;
-    if (desktopLayout.matches) dot.removeAttribute("aria-hidden");
-    else dot.setAttribute("aria-hidden", "true");
+  if (desktopLayout.matches) {
+    phoneEvents?.panel.remove();
+    if (phoneEvents) updateTimeline(true);
+    else drawTimeline();
+  } else {
+    timeline.prepend((phoneEvents ??= createPhoneEvents()).panel);
+    updateTimeline(true);
   }
-  drawTimeline();
 }
 
 const timelineEvents = ordered;
 const strip = timelineStrip(FIRST_DAY, timelineEnd);
+const chapterEvents = chapters.map((chapter) => ({ ...chapter, id: String(chapter.number) }));
+
+function createPhoneEvents() {
+  const panel = document.createElement("div");
+  panel.className = "phone-timeline-events";
+  const progress = document.createElement("progress");
+  progress.className = "phone-timeline-progress";
+  progress.max = 100;
+  progress.setAttribute("aria-label", "Position in the whole timeline");
+  const row = document.createElement("div");
+  row.className = "phone-timeline-cards";
+  row.setAttribute("role", "group");
+  panel.append(progress, row);
+  return { panel, progress, row, cards: new Map<string, HTMLButtonElement>(), current: "", story: false };
+}
+
+function drawPhoneEvents(anchor: string, immediate: boolean): void {
+  if (!phoneEvents) return;
+  const { progress, row, cards } = phoneEvents;
+  const story = chapterIndex !== null;
+  const events = story ? chapterEvents : timelineEvents;
+  const current = chapterIndex === null ? anchor : String(chapters[chapterIndex].number);
+  const modeChanged = phoneEvents.story !== story;
+  const selectionChanged = modeChanged || current !== phoneEvents.current;
+  if (modeChanged) {
+    row.replaceChildren();
+    cards.clear();
+  }
+  row.setAttribute("aria-label", story ? "Chapters" : "News events");
+  phoneEvents.story = story;
+  phoneEvents.current = current;
+  progress.value = strip.percentOf(day);
+  progress.setAttribute("aria-valuetext", dayLabel(day));
+
+  // Use the rail's seven-item window, based on chapters in Story rather than news.
+  const shown = timelineZoomed ? new Set(timelineWindow(events, current, scale).ids) : null;
+  for (const item of events) {
+    let card = cards.get(item.id);
+    if (!card) {
+      card = document.createElement("button");
+      card.type = "button";
+      card.className = "phone-timeline-card";
+      const date = document.createElement("time");
+      date.dateTime = item.date;
+      date.textContent = dayLabel(item.date);
+      const title = document.createElement("span");
+      title.textContent = item.title;
+      card.append(date, title);
+      if ("number" in item) card.dataset.chapter = String(item.number);
+      else {
+        card.dataset.news = item.id;
+        card.toggleAttribute("data-key-date", !!item.key_date);
+      }
+      cards.set(item.id, card);
+      row.append(card);
+    }
+    card.hidden = shown !== null && !shown.has(item.id);
+    if (item.id === current) card.setAttribute("aria-current", "true");
+    else card.removeAttribute("aria-current");
+  }
+  const selected = cards.get(current);
+  if (selected && (selectionChanged || immediate)) {
+    // Scroll the cards without moving the sheet or the chapter text.
+    const area = row.getBoundingClientRect();
+    const card = selected.getBoundingClientRect();
+    row.scrollTo({
+      left: row.scrollLeft + card.left + card.width / 2 - (area.left + area.width / 2),
+      behavior: immediate || modeChanged || timelineMotion.matches ? "instant" : "smooth",
+    });
+  }
+}
+
 const stripDots = document.querySelector<HTMLElement>("[data-strip-dots]");
 for (const item of timelineEvents) {
   const dot = document.createElement("span");
@@ -260,7 +335,14 @@ function updateTimeline(immediate = false, chapterStep = false): void {
       ? "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
       : "M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5");
   }
-  glideTimeline(anchor?.id ?? timelineEvents[0]?.id ?? "", immediate, chapterStep);
+  const id = anchor?.id ?? timelineEvents[0]?.id ?? "";
+  if (!desktopLayout.matches) {
+    if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
+    timelineFrame = null;
+    drawPhoneEvents(id, immediate);
+  } else {
+    glideTimeline(id, immediate, chapterStep);
+  }
 }
 
 let timelineDrawn = false;
@@ -593,7 +675,7 @@ function render(soon = false, chapterStep = false): void {
     button.disabled = at < 0 || at >= count - 1;
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action="timeline-start"]')) {
-    button.disabled = at === 0;
+    button.disabled = !desktopLayout.matches && storyAt !== null ? storyAt === 0 : at === 0;
   }
 
   fitDesktopStoryTitle();
@@ -792,7 +874,7 @@ function leaveStory(date: string, soon = false): void {
   resetZoom();
   day = date;
   render(soon);
-  if (!soon) focusVisible("[data-slider]");
+  if (!soon) focusVisible(desktopLayout.matches ? "[data-slider]" : '.phone-timeline-card[aria-current="true"]');
 }
 
 function openStoryList(open: boolean): void {
@@ -898,14 +980,15 @@ document.addEventListener("click", (event) => {
   const action = control.dataset.action;
   if (action === "timeline-zoom") {
     timelineZoomed = !timelineZoomed;
-    updateTimeline();
+    updateTimeline(!desktopLayout.matches);
     return;
   } else if (action === "timeline-story") {
     goToChapter(storyReturn);
     focusVisible('[data-bind="story-title"]');
   } else if (action === "timeline-start") {
     const first = timelineEvents[0];
-    if (first) selectItem(first.id);
+    if (!desktopLayout.matches && chapterIndex !== null) goToChapter(0);
+    else if (first) selectItem(first.id);
   } else if (action === "earlier") {
     step(-1);
   } else if (action === "later") {
