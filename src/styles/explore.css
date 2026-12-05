@@ -631,17 +631,21 @@ body[data-mode="explore"] .map-bubble .bubble-svg {
   box-shadow: 0 -10px 24px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
-/* The full row is the drag and tap target; only the thin bar is visible. */
+/* The full row is the drag and tap target; only the thin bar is visible. The negative bottom
+   margin gives the row's height back to the content below: the 44px target overlaps the first
+   lines instead of leaving a gap, and the handle stays above them for taps. */
 .sheet-handle {
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  z-index: 1;
   width: 100%;
   min-width: 44px;
   box-sizing: border-box;
   min-height: 44px;
-  margin: 0;
-  padding: 0 0 24px;
+  margin: 0 0 -14px;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--ink);
@@ -671,9 +675,10 @@ body[data-mode="explore"] .map-bubble .bubble-svg {
   padding-bottom: 10px;
 }
 
-/* Keep the 44px target, with 20px above the sheet and the bar below its edge. */
+/* Keep the 44px target, with 20px above the sheet and the bar below its edge. Nothing sits
+   under the handle while docked, so the open state's overlap goes away. */
 .sheet[data-sheet-state="docked"] > .sheet-handle {
-  margin-top: -21px;
+  margin: -21px 0 0;
   padding: 16px 0 0;
 }
 
@@ -745,12 +750,8 @@ body[data-mode="explore"] .map-bubble .bubble-svg {
   color: var(--text-body);
 }
 
-/* News and chapters use the same text rhythm in the sheet. */
-.sheet > .sheet-kicker,
-.sheet [data-block="story"] > .sheet-kicker {
-  margin-top: 12px;
-}
-
+/* News and chapters use the same text rhythm in the sheet. The kicker is the first content
+   under the handle, so its own top gap is the handle's. */
 .sheet :is([data-block="item"], [data-block="story"]) .sheet-title {
   margin-top: 6px;
 }
@@ -1258,6 +1259,15 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     background:
       linear-gradient(var(--paper), var(--paper)) bottom / 100% 12px no-repeat local,
       linear-gradient(transparent, color-mix(in srgb, var(--ink) 12%, transparent)) bottom / 100% 12px no-repeat;
+  }
+
+  /* Scrolled down, a line cut at the top edge should read as "more above". A background can't do
+     that (it paints under the text, so the cut stays sharp), so the text itself fades out over
+     its top 14px while the block is scrolled. explore.ts sets data-story-scrolled; at scrollTop
+     0 there is no mask, so the kicker line stays fully visible. */
+  .sheet:not([data-sheet-state="docked"]) > [data-block="story"][data-story-scrolled] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
   }
 
   body[data-mode="story"] .timeline-inner {

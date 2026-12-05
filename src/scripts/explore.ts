@@ -146,14 +146,14 @@ const timelineMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const desktopLayout = window.matchMedia("(min-width: 900px)");
 const timeline = document.querySelector<HTMLElement>(".timeline")!;
 const desktop = timeline.parentElement!;
-const sheetStatus = document.querySelector<HTMLElement>(".sheet > .status")!;
+const phoneSheet = document.querySelector<HTMLElement>("[data-sheet]")!;
 const timelineEarlier = timeline.querySelector<HTMLButtonElement>("[data-timeline-earlier]")!;
 const timelineNext = timeline.querySelector<HTMLButtonElement>("[data-timeline-next]")!;
 
+// The phone timeline is the last thing in the sheet, so the report link sits above it, inside
+// the content that scrolls.
 function mountTimeline(): void {
-  (desktopLayout.matches ? desktop : sheetStatus.parentElement!).insertBefore(
-    timeline, desktopLayout.matches ? null : sheetStatus,
-  );
+  (desktopLayout.matches ? desktop : phoneSheet).append(timeline);
   for (const dot of timeline.querySelectorAll<HTMLElement>(".timeline-dot")) {
     dot.inert = !desktopLayout.matches;
     if (desktopLayout.matches) dot.removeAttribute("aria-hidden");
@@ -1672,4 +1672,16 @@ for (const sheet of document.querySelectorAll<HTMLElement>("[data-sheet]")) {
   };
   handle.addEventListener("pointerup", endDrag);
   handle.addEventListener("pointercancel", endDrag);
+}
+
+// The phone story block scrolls its own text. While scrolled down, a line cut at the top edge
+// should read as "more above": the text fades out over its top 14px (explore.css). Toggled here;
+// at scrollTop 0 there is no mask, so the kicker line stays fully visible.
+const phoneStory = phoneSheet.querySelector<HTMLElement>('[data-block="story"]');
+if (phoneStory) {
+  phoneStory.addEventListener(
+    "scroll",
+    () => phoneStory.toggleAttribute("data-story-scrolled", phoneStory.scrollTop > 0),
+    { passive: true },
+  );
 }

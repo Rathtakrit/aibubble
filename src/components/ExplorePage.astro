@@ -553,6 +553,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             aria-label={`Source: ${publisher}, opens in a new tab`}
             >{publisher} · {dayLabel(current.date)} ↗</a
           >
+          <p class="status">{statusLine && `${statusLine} `}<a href="https://github.com/Rathtakrit/aibubble/issues/new/choose">Report a problem</a></p>
         </div>
 
         <div data-block="quiet" hidden>
@@ -573,6 +574,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
           <p class="company-news-empty" data-bind="company-news-empty" hidden
             >No news about this company up to this day.</p
           >
+          <p class="status">{statusLine && `${statusLine} `}<a href="https://github.com/Rathtakrit/aibubble/issues/new/choose">Report a problem</a></p>
         </div>
 
         {
@@ -593,6 +595,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
                   All chapters
                 </button>
               </div>
+              <p class="status">{statusLine && `${statusLine} `}<a href="https://github.com/Rathtakrit/aibubble/issues/new/choose">Report a problem</a></p>
             </div>
           )
         }
@@ -628,8 +631,6 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             </div>
           )
         }
-
-        <p class="status">{statusLine && `${statusLine} `}<a href="https://github.com/Rathtakrit/aibubble/issues/new/choose">Report a problem</a></p>
       </section>
     </div>
 
