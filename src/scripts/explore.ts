@@ -212,13 +212,14 @@ function drawPhoneEvents(anchor: string, immediate: boolean): void {
       const date = document.createElement("time");
       date.dateTime = item.date;
       date.textContent = dayLabel(item.date);
-      const title = document.createElement("span");
-      title.textContent = item.title;
-      card.append(date, title);
-      if ("number" in item) card.dataset.chapter = String(item.number);
-      else {
+      card.append(date);
+      if ("number" in item) {
+        card.dataset.chapter = String(item.number);
+        card.setAttribute("aria-label", `Chapter ${item.number}: ${dayLabel(item.date)}, ${item.title}`);
+      } else {
         card.dataset.news = item.id;
         card.toggleAttribute("data-key-date", !!item.key_date);
+        card.setAttribute("aria-label", `${dayLabel(item.date)}, ${item.title}`);
       }
       cards.set(item.id, card);
       row.append(card);
