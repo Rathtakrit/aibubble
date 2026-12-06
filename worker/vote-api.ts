@@ -84,24 +84,36 @@ function errorResponse(error: string, status: number): Response {
 
 export async function handle(request: Request, env: { DB: D1Like }, now: Date): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (request.method === "GET" && pathname === "/api/votes") {
-    return totalsResponse(env.DB, "public, max-age=60");
+  if (request.method === "GET" && pathname !== "/api/votes") return errorResponse("Not found.", 404);
+  if (request.method !== "GET" && (request.method !== "POST" || pathname !== "/api/vote")) {
+    return errorResponse("Not found.", 404);
   }
-  if (request.method !== "POST" || pathname !== "/api/vote") return errorResponse("Not found.", 404);
 
-  const vote = await readVote(request, now);
-  if (typeof vote === "string") return errorResponse(vote, 400);
+  let vote: Vote | null = null;
+  if (request.method === "POST") {
+    const parsed = await readVote(request, now);
+    if (typeof parsed === "string") return errorResponse(parsed, 400);
+    vote = parsed;
+  }
 
-  const timestamp = now.toISOString();
-  const day = timestamp.slice(0, 10);
-  const ip = request.headers.get("CF-Connecting-IP") ?? "";
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ip}:${day}`));
-  const net = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    if (!vote) return await totalsResponse(env.DB, "public, max-age=60");
 
-  // Check and increment in one write so simultaneous guesses cannot pass the cap.
-  const write = await env.DB.prepare(countWrite).bind(net, day).first<{ n: number }>();
-  if (write === null) return errorResponse("Too many guesses from this network today.", 429);
+    const timestamp = now.toISOString();
+    const day = timestamp.slice(0, 10);
+    const ip = request.headers.get("CF-Connecting-IP") ?? "";
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ip}:${day}`));
+    const net = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-  await env.DB.prepare(saveVote).bind(vote.voter, vote.choice, vote.month, timestamp).run();
-  return totalsResponse(env.DB, "no-store");
+    // Check and increment in one write so simultaneous guesses cannot pass the cap.
+    const write = await env.DB.prepare(countWrite).bind(net, day).first<{ n: number }>();
+    if (write === null) return errorResponse("Too many guesses from this network today.", 429);
+
+    await env.DB.prepare(saveVote).bind(vote.voter, vote.choice, vote.month, timestamp).run();
+    return await totalsResponse(env.DB, "no-store");
+  } catch (error) {
+    // The message only: the request's address and its hash never go to the log.
+    console.error("vote api:", error instanceof Error ? error.message : error);
+    return errorResponse("Guesses can’t be reached right now.", 503);
+  }
 }

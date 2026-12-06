@@ -14,5 +14,7 @@
     "database_id": "fbff309d-60cc-43ec-9085-eda4825e338b",
     "migrations_dir": "migrations"
   }],
+  // Workers Logs: the owner reads the cause of a failed database call in the dashboard.
+  "observability": { "enabled": true },
   "previews": {}
 }

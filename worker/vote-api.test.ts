@@ -154,3 +154,45 @@ test("GET returns publicly cacheable totals, and unknown paths and methods retur
     assert.deepEqual(await response.json(), { error: "Not found." });
   }
 });
+
+// The database is down: the handler answers with a JSON error and keeps the cause in the log only.
+function brokenDB(message = "D1_ERROR: network unreachable") {
+  return { DB: { prepare() { throw new Error(message); } } };
+}
+
+async function captureLog(run: () => Promise<void>) {
+  const logged: string[] = [];
+  const { error } = console;
+  console.error = (...args: unknown[]) => { logged.push(args.map(String).join(" ")); };
+  try {
+    await run();
+  } finally {
+    console.error = error;
+  }
+  return logged;
+}
+
+test("a database failure on GET returns 503 and logs the cause", async () => {
+  const broken = brokenDB();
+  let response: Response | undefined;
+  const logged = await captureLog(async () => {
+    response = await handle(request("/api/votes"), broken, now);
+  });
+  assert.equal(response?.status, 503);
+  assert.equal(response?.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await response?.json(), { error: "Guesses can’t be reached right now." });
+  assert.deepEqual(logged, ["vote api: D1_ERROR: network unreachable"]);
+});
+
+test("a database failure on a valid POST returns 503 and logs the cause", async () => {
+  const broken = brokenDB("D1_ERROR: table votes is locked");
+  let response: Response | undefined;
+  const logged = await captureLog(async () => {
+    response = await post(broken);
+  });
+  assert.equal(response?.status, 503);
+  assert.equal(response?.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await response?.json(), { error: "Guesses can’t be reached right now." });
+  assert.deepEqual(logged, ["vote api: D1_ERROR: table votes is locked"]);
+  assert.doesNotMatch(logged.join(" "), /192\.0\.2\.1/);
+});
