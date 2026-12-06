@@ -4,7 +4,7 @@ import dotcomCompanies from "../../data/past/dotcom/companies.json" with { type:
 import dotcomValues from "../../data/past/dotcom/values.json" with { type: "json" };
 import housingCompanies from "../../data/past/housing/companies.json" with { type: "json" };
 import housingValues from "../../data/past/housing/values.json" with { type: "json" };
-import type { Company, DatasetId, ValuePoint } from "./data.ts";
+import type { Company, DatasetId, ValuePoint } from "./data-state.ts";
 import { dayLayouts, formatValue } from "./layout.ts";
 import { FIRST_DAY } from "./timeline.ts";
 
@@ -49,14 +49,11 @@ export function moments(dataset: CompareDataset): Record<Moment, string | null> 
   const latest = dates.at(-1) ?? null;
   let peak = start;
   let highest = -Infinity;
-  for (const date of dates) {
-    const total = totalOn(dataset, date).total;
-    if (total > highest) { highest = total; peak = date; }
-  }
   let lowest: string | null = null;
   let smallest = Infinity;
   for (const date of dates) {
     const total = totalOn(dataset, date).total;
+    if (total > highest) { highest = total; peak = date; }
     if (total < smallest) { smallest = total; lowest = date; }
   }
   return { start, lowest, peak: dataset.id === "ai" ? latest : peak, latest };

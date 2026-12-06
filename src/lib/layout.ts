@@ -3,8 +3,8 @@
 
 import { forceSimulation } from "d3-force";
 import type { Force, Simulation, SimulationNodeDatum } from "d3-force";
-import { companies, datasetId, deals, isShown, LAST_DAY, valueOn, values } from "./data.ts";
-import type { Company, DatasetId, Deal, ValuePoint } from "./data.ts";
+import { companies, datasetId, deals, isShown, LAST_DAY, valueOn, values } from "./data-state.ts";
+import type { Company, DatasetId, Deal, ValuePoint } from "./data-state.ts";
 import { FIRST_DAY } from "./timeline.ts";
 
 // The bubble lives in a 100 x 100 square. The frame is the circle with this centre and radius.

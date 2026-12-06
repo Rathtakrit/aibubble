@@ -2,6 +2,7 @@
 // item, company or chapter.
 
 import {
+  activateDataset,
   companies,
   burst,
   datasetId,
@@ -10,15 +11,15 @@ import {
   LAST_DAY,
   pillClass,
   pillLabel,
-  useDataset,
   valueOn,
   values,
   valuePointOn,
-} from "../lib/data.ts";
-import type { Company, NewsItem } from "../lib/data.ts";
+} from "../lib/data-state.ts";
+import type { Company, NewsItem } from "../lib/data-state.ts";
 import { bubblesForDate, defaultDate, formatValue, installLayouts, totalForDate } from "../lib/layout.ts";
 import type { Bubble, DayLayouts } from "../lib/layout.ts";
 import workerUrl from "./layout.worker.ts?worker&url";
+import type { LayoutRequest } from "./layout.worker.ts";
 import { layoutCacheKey, layoutStore, loadLayouts } from "./layout-cache.ts";
 import { bubbleAtPoint, renderBubble, stopBubble } from "../lib/bubble.ts";
 import { clampPan, dayView, panView, peakDay, zoomBy } from "../lib/camera.ts";
@@ -52,9 +53,14 @@ import {
   type TimelineWindow,
 } from "../lib/timeline.ts";
 
-// The page says which data set it shows; it is chosen before anything is read from the data.
+// The page says which data set it shows; load only that set before anything reads from the data.
 const requested = document.body.dataset.dataset;
-useDataset(requested === "dotcom" || requested === "housing" ? requested : "ai");
+const loadDataset = requested === "dotcom"
+  ? () => import("../lib/datasets/dotcom.ts")
+  : requested === "housing"
+    ? () => import("../lib/datasets/housing.ts")
+    : () => import("../lib/datasets/ai.ts");
+activateDataset((await loadDataset()).dataset);
 const isPast = datasetId !== "ai";
 const peak = burst ? peakDay(FIRST_DAY, burst.date, totalForDate) : undefined;
 let peakBubbles: Bubble[] | undefined;
@@ -70,7 +76,8 @@ function computeLayouts(): Promise<DayLayouts> {
       worker.terminate();
       reject(new Error("Bubble layouts could not load. Reload the page to try again."));
     };
-    worker.postMessage(datasetId);
+    const request: LayoutRequest = { companies, values, deals, firstDay: FIRST_DAY, lastDay: LAST_DAY };
+    worker.postMessage(request);
   });
 }
 
@@ -83,7 +90,7 @@ async function prepareLayouts(): Promise<void> {
   };
   let key: string;
   try {
-    key = await layoutCacheKey(datasetId, workerUrl, { companies, values, deals, news, last: LAST_DAY });
+    key = await layoutCacheKey(datasetId, workerUrl, { companies, values, deals, first: FIRST_DAY, last: LAST_DAY });
   } catch {
     // A browser without a working digest can still use the worker, without caching.
     install(await computeLayouts());

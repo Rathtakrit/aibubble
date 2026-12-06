@@ -8,8 +8,8 @@
 
 import { arrowCurve, arrowsForDate, bubblesForDate, formatDate, formatValue, FRAME, totalForDate } from "./layout.ts";
 import type { Arrow, Bubble, Placed } from "./layout.ts";
-import { datasetId, kindColour } from "./data.ts";
-import type { DatasetId } from "./data.ts";
+import { datasetId, kindColour } from "./data-state.ts";
+import type { DatasetId } from "./data-state.ts";
 import { clampPan, dayView, panView, ringRatio, sceneTransform } from "./camera.ts";
 import type { Pan, PeakDay } from "./camera.ts";
 
