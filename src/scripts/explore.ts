@@ -154,6 +154,7 @@ let scrubPointer: number | null = null;
 const timelineMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const desktopLayout = window.matchMedia("(min-width: 900px)");
 const timeline = document.querySelector<HTMLElement>(".timeline")!;
+const timelineInner = timeline.querySelector<HTMLElement>("[data-timeline]");
 const desktop = timeline.parentElement!;
 const phoneSheet = document.querySelector<HTMLElement>("[data-sheet]")!;
 const desktopSvg = desktop.querySelector<SVGSVGElement>('[data-bubble="desktop"]')!;
@@ -267,7 +268,7 @@ function timelineHandleAt(window: TimelineWindow): number {
 }
 
 function drawTimeline(): void {
-  const inner = document.querySelector<HTMLElement>("[data-timeline]");
+  const inner = timelineInner;
   if (!inner?.clientWidth) return;
   const firstShown = scale.dateOf(visibleTimeline.start);
   const lastShown = scale.dateOf(visibleTimeline.end);
@@ -291,8 +292,6 @@ function drawTimeline(): void {
   if (glideHandleX !== undefined) {
     const { left, width } = inner.getBoundingClientRect();
     current = timelineHandle = (glideHandleX - left) / width * 100;
-  } else if (scrubPointer === null) {
-    current = paintedHandleAt(inner, current);
   }
   inner.style.setProperty("--timeline-current", `${current}%`);
   const marker = inner.querySelector<HTMLElement>("[data-timeline-current]");
@@ -328,15 +327,9 @@ function drawTimelineDots(inner: HTMLElement, window: TimelineWindow): void {
   placeTimelineDots(inner);
 }
 
-function paintedHandleAt(inner: HTMLElement, current: number): number {
-  if (desktopLayout.matches) return current;
-  const selected = inner.querySelector<HTMLElement>(".timeline-dot.is-current");
-  if (!selected?.offsetHeight) return current;
-  // The handle follows the painted dot even when nearby dates have been fanned out.
-  const center = timelineDotX(selected);
-  const dateX = parseFloat(selected.style.left) * inner.clientWidth / 100;
-  const distance = Math.abs(current * inner.clientWidth / 100 - dateX);
-  return current + (center - dateX) * Math.max(0, 1 - distance / 22) * 100 / inner.clientWidth;
+function sameTimelineWindow(a: TimelineWindow, b: TimelineWindow): boolean {
+  return a.start === b.start && a.middle === b.middle && a.end === b.end
+    && a.ids.length === b.ids.length && a.ids.every((id, index) => id === b.ids[index]);
 }
 
 function updateTimeline(immediate = false, chapterStep = false): void {
@@ -363,7 +356,6 @@ function updateTimeline(immediate = false, chapterStep = false): void {
 
 let timelineDrawn = false;
 let timelineTargetHandle = 50;
-let timelineTargetItem: string | null = null;
 
 function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean): void {
   const last = timelineEvents[timelineEvents.length - 1];
@@ -373,18 +365,15 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
   const target = scrubPointer !== null ? timelineTarget
     : timelineZoomed ? timelineWindow(timelineEvents, windowAnchor, scale) : fullTimeline;
   const endHandle = timelineHandleAt(target);
-  const sameWindow = JSON.stringify(target) === JSON.stringify(timelineTarget);
-  const phoneExplore = !desktopLayout.matches && chapterIndex === null;
-  const sameItem = !phoneExplore || itemId === timelineTargetItem;
-  if (sameWindow && sameItem && endHandle === timelineTargetHandle && timelineFrame !== null &&
+  const sameWindow = sameTimelineWindow(target, timelineTarget);
+  if (sameWindow && endHandle === timelineTargetHandle && timelineFrame !== null &&
     !immediate && !timelineMotion.matches) return;
   timelineTarget = target;
   timelineTargetHandle = endHandle;
-  timelineTargetItem = itemId;
   if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
   glideHandleX = undefined;
   if (timelineMotion.matches || immediate || !timelineDrawn || scrubPointer !== null ||
-    (!chapterStep && sameWindow && sameItem && timelineHandle === endHandle)) {
+    (!chapterStep && sameWindow && timelineHandle === endHandle)) {
     timelineDrawn = true;
     timelineFrame = null;
     visibleTimeline = target;
@@ -394,24 +383,20 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
   }
   const from = visibleTimeline;
   const handleOffset = timelineHandle - timelineHandleAt(from);
-  const inner = chapterStep || phoneExplore ? timeline.querySelector<HTMLElement>("[data-timeline]") : null;
+  const inner = chapterStep ? timelineInner : null;
   const marker = inner?.querySelector<HTMLElement>("[data-timeline-current]");
   let handlePath: { start: number; end: number } | undefined;
   if (inner?.clientWidth && marker) {
     // Ease between painted endpoints; following the selected dot mid-glide can backtrack.
     const { left, width } = inner.getBoundingClientRect();
     const start = marker.getBoundingClientRect().x;
-    // On the phone, measure the fanned-out dots at the end before putting the old window back.
-    if (!desktopLayout.matches) drawTimelineDots(inner, target);
-    const end = left + width * paintedHandleAt(inner, endHandle) / 100;
-    if (!desktopLayout.matches) drawTimelineDots(inner, from);
+    const end = left + width * endHandle / 100;
     handlePath = { start, end };
     glideHandleX = start;
   }
   const start = performance.now();
   function glide(now: number): void {
-    const elapsed = phoneExplore ? Math.max(0, now - start) : now - start;
-    const t = Math.min(1, elapsed / (sameWindow ? 300 : 900));
+    const t = Math.min(1, Math.max(0, (now - start) / (sameWindow ? 300 : 900)));
     const eased = t * t * (3 - 2 * t);
     visibleTimeline = t === 1 ? target : {
       start: from.start + (target.start - from.start) * eased,
@@ -1360,17 +1345,8 @@ for (const slider of document.querySelectorAll<HTMLInputElement>("[data-slider]"
     sliderTo(scale.dateOf(place));
   };
   const line = slider.closest<HTMLElement>("[data-timeline]");
-  let press: { id: number; x: number; y: number; dragging: boolean; rail: boolean; dot?: HTMLElement } | null = null;
-  slider.addEventListener("input", () => {
-    // A native range input can fire during a phone tap, before pointerup. Only the
-    // rail's pointer handlers should change the date for that gesture.
-    if (press?.rail) {
-      const painted = line?.style.getPropertyValue("--timeline-current");
-      if (painted) slider.value = String(Math.round(parseFloat(painted) * 100));
-      return;
-    }
-    scrubTo(Number(slider.value) / 100);
-  });
+  let press: { id: number; x: number; y: number; dragging: boolean } | null = null;
+  slider.addEventListener("input", () => scrubTo(Number(slider.value) / 100));
   slider.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0 || !desktopLayout.matches) return;
     startTimelineScrub(event.pointerId);
@@ -1390,25 +1366,9 @@ for (const slider of document.querySelectorAll<HTMLInputElement>("[data-slider]"
   if (!line) continue;
   line.addEventListener("pointerdown", (event) => {
     if (press || !event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
-    const rail = !desktopLayout.matches && event.target === slider;
-    const control = rail ? slider : event.target.closest<HTMLButtonElement>(".timeline-dot");
+    const control = event.target.closest<HTMLButtonElement>(".timeline-dot");
     if (!control) return;
-    // On phone, wait for the release to distinguish a nearest-dot tap from a calendar drag.
-    if (rail) event.preventDefault();
-    // Remember the mark under the finger before another glide frame moves the dots.
-    let dot: HTMLElement | undefined;
-    if (rail) {
-      const x = event.clientX - line.getBoundingClientRect().left;
-      let distance = Infinity;
-      for (const candidate of line.querySelectorAll<HTMLElement>(".timeline-dot")) {
-        if (!candidate.offsetHeight) continue;
-        const gap = Math.abs(timelineDotX(candidate) - x);
-        if (gap >= distance) continue;
-        distance = gap;
-        dot = candidate;
-      }
-    }
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, rail, dot };
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
     control.setPointerCapture(event.pointerId);
   });
   line.addEventListener("pointermove", (event) => {
@@ -1425,12 +1385,7 @@ for (const slider of document.querySelectorAll<HTMLInputElement>("[data-slider]"
     if (width > 0) scrubTo(Math.max(0, Math.min(100, 100 * (event.clientX - left) / width)));
   });
   const endPress = (event: PointerEvent) => {
-    if (event.pointerId === press?.id) {
-      const dot = !press.dragging && event.type === "pointerup" ? press.dot : undefined;
-      press = null;
-      if (dot?.dataset.news) selectItem(dot.dataset.news);
-      else if (dot?.dataset.chapter) goToChapter(Number(dot.dataset.chapter) - 1);
-    }
+    if (event.pointerId === press?.id) press = null;
     if (event.pointerId === scrubPointer) {
       scrubPointer = null;
       updateTimeline(true);
@@ -1681,10 +1636,6 @@ if (startsOnVote || resumesVote) openVote();
 render();
 void prepareLayouts().catch((error: unknown) => console.error(error));
 
-function timelineDotX(dot: HTMLElement): number {
-  return dot.offsetLeft + parseFloat(dot.style.getPropertyValue("--dot-center"));
-}
-
 // Keep isolated targets 44px wide and split crowded targets at their midpoint.
 function placeTimelineDots(inner: HTMLElement): void {
   if (!inner.clientWidth) return;
@@ -1693,30 +1644,14 @@ function placeTimelineDots(inner: HTMLElement): void {
     .map((dot) => ({ dot, x: Number.parseFloat(dot.style.left) * inner.clientWidth / 100 }))
     .sort((a, b) => a.x - b.x);
   // Fan out coincident or nearly coincident dots so each has its own reachable centre.
-  const phoneZoom = !desktopLayout.matches && timelineZoomed && chapterIndex === null;
-  const spacing = phoneZoom ? Math.min(44, inner.clientWidth / Math.max(1, dots.length - 1)) : 10;
-  let start = 0;
-  let end = inner.clientWidth;
-  if (phoneZoom && dots.length > 0) {
-    const rail = inner.querySelector("[data-slider]")?.getBoundingClientRect();
-    const left = inner.getBoundingClientRect().left;
-    if (rail) {
-      const first = Math.max(start, rail.left - left + 22);
-      const last = Math.min(end, rail.right - left - 22);
-      // When the rail fits full targets, keep the ends reachable too.
-      if (last - first >= 44 * (dots.length - 1)) {
-        start = first;
-        end = last;
-      }
-    }
-  }
+  const spacing = 10;
   dots.forEach((entry, index) => {
     const previous = dots[index - 1];
-    entry.x = previous ? Math.max(entry.x, previous.x + spacing) : Math.max(entry.x, start);
+    entry.x = previous ? Math.max(entry.x, previous.x + spacing) : Math.max(entry.x, 0);
   });
   for (let index = dots.length - 1; index >= 0; index--) {
     const next = dots[index + 1];
-    dots[index].x = Math.min(dots[index].x, next ? next.x - spacing : end);
+    dots[index].x = Math.min(dots[index].x, next ? next.x - spacing : inner.clientWidth);
   }
   dots.forEach(({ dot, x }, index) => {
     const previous = dots[index - 1];
@@ -1732,7 +1667,7 @@ function placeTimelineDots(inner: HTMLElement): void {
 
 // Measure wrapped titles and keep them clear of the flag and the burst line.
 function placeTimelineLabels(): void {
-  const inner = document.querySelector<HTMLElement>("[data-timeline]");
+  const inner = timelineInner;
   if (!inner?.clientWidth) return;
   const story = document.body.dataset.mode === "story";
   const selected = itemId ?? latestOnOrBefore(ordered, day)?.id;
@@ -1795,7 +1730,6 @@ function placeTimelineLabels(): void {
 
 desktopLayout.addEventListener("change", mountTimeline);
 window.addEventListener("resize", drawTimeline);
-const timelineInner = document.querySelector<HTMLElement>("[data-timeline]");
 if (timelineInner) new ResizeObserver(drawTimeline).observe(timelineInner);
 window.addEventListener("resize", fitDesktopStoryTitle);
 document.fonts.ready.then(() => {
@@ -1880,7 +1814,6 @@ function showSheetState(sheet: HTMLElement, state: SheetState): void {
   const handle = sheet.querySelector<HTMLButtonElement>("[data-sheet-handle]");
   handle?.setAttribute("aria-expanded", String(state === "open"));
   handle?.setAttribute("aria-label", state === "open" ? "Show less" : "Show more");
-  drawTimeline();
 }
 
 for (const sheet of document.querySelectorAll<HTMLElement>("[data-sheet]")) {
