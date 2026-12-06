@@ -82,7 +82,21 @@ function errorResponse(error: string, status: number): Response {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-export async function handle(request: Request, env: { DB: D1Like }, now: Date): Promise<Response> {
+// A keyed hash: without VOTE_SALT nobody, us included, can recover the address from the stored value.
+async function networkKey(ip: string, day: string, salt: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw", encoder.encode(salt), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`${ip}:${day}`));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function handle(
+  request: Request,
+  env: { DB: D1Like; VOTE_SALT?: string },
+  now: Date,
+): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (request.method === "GET" && pathname !== "/api/votes") return errorResponse("Not found.", 404);
   if (request.method !== "GET" && (request.method !== "POST" || pathname !== "/api/vote")) {
@@ -99,11 +113,16 @@ export async function handle(request: Request, env: { DB: D1Like }, now: Date): 
   try {
     if (!vote) return await totalsResponse(env.DB, "public, max-age=60");
 
+    // A fixed line, never the salt's value.
+    if (!env.VOTE_SALT || env.VOTE_SALT.length < 32) {
+      console.error("vote api: VOTE_SALT is not set");
+      return errorResponse("Guesses can’t be reached right now.", 503);
+    }
+
     const timestamp = now.toISOString();
     const day = timestamp.slice(0, 10);
     const ip = request.headers.get("CF-Connecting-IP") ?? "";
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ip}:${day}`));
-    const net = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const net = await networkKey(ip, day, env.VOTE_SALT);
 
     // Check and increment in one write so simultaneous guesses cannot pass the cap.
     const write = await env.DB.prepare(countWrite).bind(net, day).first<{ n: number }>();
@@ -112,7 +131,7 @@ export async function handle(request: Request, env: { DB: D1Like }, now: Date): 
     await env.DB.prepare(saveVote).bind(vote.voter, vote.choice, vote.month, timestamp).run();
     return await totalsResponse(env.DB, "no-store");
   } catch (error) {
-    // The message only: the request's address and its hash never go to the log.
+    // The message only: the request's address and its key never go to the log.
     console.error("vote api:", error instanceof Error ? error.message : error);
     return errorResponse("Guesses can’t be reached right now.", 503);
   }

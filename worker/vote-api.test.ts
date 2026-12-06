@@ -9,6 +9,7 @@ const now = new Date("2026-12-01T00:01:00Z");
 const ip = "192.0.2.1";
 const guess = { voter: "12345678-1234-4234-8234-123456789abc", choice: "when", month: "2026-12" };
 const emptyTotals = { total: 0, already: 0, never: 0, when: {} };
+const salt = "0123456789abcdef0123456789abcdef";
 
 type BindValue = string | number | null;
 
@@ -55,8 +56,17 @@ function request(path: string, method = "GET", body?: string, network = ip) {
   });
 }
 
-function post(env: { DB: D1Like }, body: unknown = guess, network = ip, date = now) {
-  return handle(request("/api/vote", "POST", JSON.stringify(body), network), env, date);
+function post(env: { DB: D1Like; VOTE_SALT?: string }, body: unknown = guess, network = ip, date = now) {
+  return handle(request("/api/vote", "POST", JSON.stringify(body), network), { VOTE_SALT: salt, ...env }, date);
+}
+
+async function hmacHex(key: string, text: string) {
+  const encoder = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw", encoder.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(text));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 test("a guess for the current UTC month is stored and shown in fresh totals", async () => {
@@ -131,14 +141,58 @@ test("the 21st guess from one network is blocked until the next UTC day", async 
   assert.equal((await post(env, guess, ip, new Date("2026-12-02T00:00:00Z"))).status, 200);
 });
 
-test("the stored network key is the SHA-256 hex of the IP and UTC day, not the IP", async () => {
+test("the stored network key is an HMAC of the IP and UTC day, not the IP or a plain hash", async () => {
   const env = fakeDB();
   await post(env);
   const [key] = env.writes.keys();
   assert.doesNotMatch(key, /192\.0\.2\.1/);
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ip}:2026-12-01`));
-  const hex = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  assert.equal(key, `${hex}:2026-12-01`);
+  assert.equal(key, `${await hmacHex(salt, `${ip}:2026-12-01`)}:2026-12-01`);
+  assert.equal(key.length, 64 + 1 + 10);
+  const plain = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${ip}:2026-12-01`));
+  const plainHex = Array.from(new Uint8Array(plain), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  assert.notEqual(key, `${plainHex}:2026-12-01`);
+});
+
+test("the same IP and day under two salts store two different network keys", async () => {
+  const first = fakeDB();
+  const second = fakeDB();
+  const otherSalt = "fedcba9876543210fedcba9876543210";
+  const body = JSON.stringify(guess);
+  assert.equal((await handle(request("/api/vote", "POST", body), { DB: first.DB, VOTE_SALT: salt }, now)).status, 200);
+  assert.equal((await handle(request("/api/vote", "POST", body), { DB: second.DB, VOTE_SALT: otherSalt }, now)).status, 200);
+  const [keyOne] = first.writes.keys();
+  const [keyTwo] = second.writes.keys();
+  assert.equal(keyOne, `${await hmacHex(salt, `${ip}:2026-12-01`)}:2026-12-01`);
+  assert.equal(keyTwo, `${await hmacHex(otherSalt, `${ip}:2026-12-01`)}:2026-12-01`);
+  assert.notEqual(keyOne, keyTwo);
+});
+
+test("a missing or short VOTE_SALT refuses guesses, writes nothing, and GET still works", async () => {
+  for (const VOTE_SALT of [undefined, "too-short", salt.slice(1)]) {
+    const env = fakeDB();
+    let response: Response | undefined;
+    const logged = await captureLog(async () => {
+      response = await handle(request("/api/vote", "POST", JSON.stringify(guess)), { DB: env.DB, VOTE_SALT }, now);
+    });
+    assert.equal(response?.status, 503);
+    assert.equal(response?.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(await response?.json(), { error: "Guesses can’t be reached right now." });
+    assert.deepEqual(logged, ["vote api: VOTE_SALT is not set"]);
+    assert.equal(env.votes.size, 0);
+    assert.equal(env.writes.size, 0);
+
+    const totals = await handle(request("/api/votes"), { DB: env.DB, VOTE_SALT }, now);
+    assert.equal(totals.status, 200);
+    assert.deepEqual(await totals.json(), emptyTotals);
+  }
+});
+
+test("the log never holds the salt", async () => {
+  const env = fakeDB();
+  const logged = await captureLog(async () => {
+    await handle(request("/api/vote", "POST", JSON.stringify(guess)), { DB: env.DB, VOTE_SALT: "short" }, now);
+  });
+  assert.doesNotMatch(logged.join(" "), /short/);
 });
 
 test("GET returns publicly cacheable totals, and unknown paths and methods return 404 JSON", async () => {
