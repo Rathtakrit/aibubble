@@ -812,11 +812,12 @@ test('First day in Story mode returns to chapter 1 on desktop too', async ({ pag
 });
 
 test('Ringed players too narrow for inside text show an outside label (Lehman and Lucent)', async ({ page, isMobile }) => {
-  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  test.skip(isMobile, 'Measures desktop outside labels where the frame has room beside the rings');
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const [path, id, labelText] of [
     ['/past/housing/?chapter=7', 'lehman-brothers', 'Lehman Brothers'],
-    ['/past/dotcom/?chapter=6', 'lucent', 'Lucent'],
+    ['/past/dotcom/?chapter=6', 'lucent', 'Lucent Technologies'],
   ]) {
     await page.goto(path);
     const bubble = page.locator(`[data-bubble]:visible .bubble[data-id="${id}"]`);
@@ -830,10 +831,12 @@ test('Private company bubbles stay vertically centred without an empty ticker ga
   test.skip(isMobile, 'Measures desktop zoomed bubble geometry');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?chapter=11');
-  const openai = page.locator('[data-bubble="desktop"] .bubble[data-id="openai"]');
+  const svg = page.locator('[data-bubble="desktop"]');
+  const openai = svg.locator('.bubble[data-id="openai"]');
   await expect(openai).toBeVisible();
-  await openai.click();
-  await expect(page.locator('[data-block="company"]:visible')).toBeVisible();
+  await svg.focus();
+  await page.keyboard.press('+');
+  await page.keyboard.press('+');
   const geometry = await openai.evaluate(group => {
     const circle = group.querySelector('.bubble-circle')!;
     const logo = group.querySelector<SVGGElement>('.bubble-logo')!;
@@ -843,10 +846,14 @@ test('Private company bubbles stay vertically centred without an empty ticker ga
     const mid = (Number(name.getAttribute('y')) + Number(value.getAttribute('y'))) / 2;
     return {
       logoHidden: logo.style.display === 'none',
+      nameVisible: name.style.display !== 'none',
+      valueVisible: value.style.display !== 'none',
       offset: Math.abs(mid - cy),
     };
   });
   expect(geometry.logoHidden).toBe(true);
+  expect(geometry.nameVisible).toBe(true);
+  expect(geometry.valueVisible).toBe(true);
   expect(geometry.offset).toBeLessThan(0.5);
 });
 

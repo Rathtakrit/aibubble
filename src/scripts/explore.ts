@@ -20,7 +20,7 @@ import { arrowsForDate, bubblesForDate, defaultDate, formatValue, installLayouts
 import type { DayLayouts } from "../lib/layout.ts";
 import workerUrl from "./layout.worker.ts?worker&url";
 import { layoutCacheKey, layoutStore, loadLayouts } from "./layout-cache.ts";
-import { bubbleAtPoint, renderBubble } from "../lib/bubble.ts";
+import { bubbleAtPoint, renderBubble, stopBubble } from "../lib/bubble.ts";
 import { clampPan, dayView, panView, peakDay, zoomBy } from "../lib/camera.ts";
 import type { CameraView } from "../lib/camera.ts";
 import type { Chapter } from "../lib/story.ts";
@@ -135,7 +135,14 @@ let manual = 1;
 let changeFromPeak: string | undefined;
 // The picture's pan, in the bubble's own units (the 0–100 viewBox).
 let pan = { dx: 0, dy: 0 };
-let beforeCompany: { itemId: string | null; fitPlayers: boolean; manual: number; pan: typeof pan } | null = null;
+let beforeCompany: {
+  itemId: string | null;
+  chapterIndex: number | null;
+  storyListOpen: boolean;
+  fitPlayers: boolean;
+  manual: number;
+  pan: typeof pan;
+} | null = null;
 let timelineZoomed = true;
 const fullTimeline: TimelineWindow = { start: 0, middle: 50, end: 100, ids: [] };
 let visibleTimeline = fullTimeline;
@@ -149,6 +156,9 @@ const desktopLayout = window.matchMedia("(min-width: 900px)");
 const timeline = document.querySelector<HTMLElement>(".timeline")!;
 const desktop = timeline.parentElement!;
 const phoneSheet = document.querySelector<HTMLElement>("[data-sheet]")!;
+const desktopSvg = desktop.querySelector<SVGSVGElement>('[data-bubble="desktop"]')!;
+const phoneSvg = document.querySelector<SVGSVGElement>('[data-bubble="phone"]')!;
+const activeSvg = () => (desktopLayout.matches ? desktopSvg : phoneSvg);
 const timelineEarlier = timeline.querySelector<HTMLButtonElement>("[data-timeline-earlier]")!;
 const timelineNext = timeline.querySelector<HTMLButtonElement>("[data-timeline-next]")!;
 let phoneEvents: ReturnType<typeof createPhoneEvents> | undefined;
@@ -158,13 +168,16 @@ let phoneEvents: ReturnType<typeof createPhoneEvents> | undefined;
 function mountTimeline(): void {
   (desktopLayout.matches ? desktop : phoneSheet).append(timeline);
   if (desktopLayout.matches) {
+    stopBubble(phoneSvg);
     phoneEvents?.panel.remove();
     if (phoneEvents) updateTimeline(true);
     else drawTimeline();
   } else {
+    stopBubble(desktopSvg);
     timeline.prepend((phoneEvents ??= createPhoneEvents()).panel);
     updateTimeline(true);
   }
+  if (layoutsReady) drawBubble(true);
 }
 
 const timelineEvents = ordered;
@@ -677,7 +690,7 @@ function render(soon = false, chapterStep = false): void {
     button.disabled = at < 0 || at >= count - 1;
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action="timeline-start"]')) {
-    button.disabled = !desktopLayout.matches && storyAt !== null ? storyAt === 0 : at === 0;
+    button.disabled = storyAt !== null ? storyAt === 0 : at === 0;
   }
 
   fitDesktopStoryTitle();
@@ -773,23 +786,22 @@ function drawBubble(immediate: boolean): void {
     ? new Set(links.filter((deal) => deal.date <= chapter.date).map((deal) => `${deal.from}|${deal.to}|${deal.kind}`))
     : undefined;
   const zoomedIn = zoomActive && cameraView(manual, players).z > 1;
-  for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
-    svg.dataset.zoomed = String(zoomedIn);
-    renderBubble(svg, day, {
-      players: chapter ? playersNow() : players,
-      cameraPlayers: players,
-      focus: companyId ?? undefined,
-      strongArrows,
-      manual,
-      burstDate: burst?.date,
-      peak,
-      changeFromPeak,
-      immediate,
-      pan: zoomedIn ? pan : { dx: 0, dy: 0 },
-    });
-    const label = svg.getAttribute("aria-label") ?? "";
-    svg.setAttribute("aria-label", `${label} Use + and − to zoom.${zoomedIn ? " Use the arrow keys to move the view." : ""}`);
-  }
+  const svg = activeSvg();
+  svg.dataset.zoomed = String(zoomedIn);
+  renderBubble(svg, day, {
+    players: chapter ? playersNow() : players,
+    cameraPlayers: players,
+    focus: companyId ?? undefined,
+    strongArrows,
+    manual,
+    burstDate: burst?.date,
+    peak,
+    changeFromPeak,
+    immediate,
+    pan: zoomedIn ? pan : { dx: 0, dy: 0 },
+  });
+  const label = svg.getAttribute("aria-label") ?? "";
+  svg.setAttribute("aria-label", `${label} Use + and − to zoom.${zoomedIn ? " Use the arrow keys to move the view." : ""}`);
 }
 
 // The address keeps working for ?chapter=<number>, ?date=YYYY-MM-DD, ?news=<news id> and
@@ -1035,7 +1047,7 @@ function openVote(origin: HTMLElement | null = null): void {
   }
   voteResults = savedGuess !== null;
   voteError = "";
-  if (voteLoad === "idle" && !voteTotals) void loadVoteTotals();
+  if (voteLoad !== "loading" && !voteTotals) void loadVoteTotals();
   renderVote();
   window.scrollTo(0, 0);
   if (voteBody) voteBody.scrollTop = 0;
@@ -1112,6 +1124,8 @@ function openStoryList(open: boolean): void {
 function setItem(item: NewsItem): void {
   const focused = fitPlayers || manual !== 1;
   const fallback = manual > 1 ? manual : 2;
+  chapterIndex = null;
+  storyListOpen = false;
   itemId = item.id;
   companyId = null;
   day = item.date;
@@ -1148,7 +1162,7 @@ function chooseCompany(id: string): void {
     clearCompany();
     return;
   }
-  if (companyId === null) beforeCompany = { itemId, fitPlayers, manual, pan };
+  if (companyId === null) beforeCompany = { itemId, chapterIndex, storyListOpen, fitPlayers, manual, pan };
   chapterIndex = null;
   storyListOpen = false;
   companyId = id;
@@ -1160,7 +1174,7 @@ function chooseCompany(id: string): void {
 function clearCompany(): void {
   companyId = null;
   if (beforeCompany) {
-    ({ itemId, fitPlayers, manual, pan } = beforeCompany);
+    ({ itemId, chapterIndex, storyListOpen, fitPlayers, manual, pan } = beforeCompany);
     beforeCompany = null;
   } else {
     itemId = null;
@@ -1217,7 +1231,7 @@ document.addEventListener("click", (event) => {
     focusVisible('[data-bind="story-title"]');
   } else if (action === "timeline-start") {
     const first = timelineEvents[0];
-    if (!desktopLayout.matches && chapterIndex !== null) goToChapter(0);
+    if (chapterIndex !== null) goToChapter(0);
     else if (first) selectItem(first.id);
   } else if (action === "earlier") {
     step(-1);
@@ -1249,7 +1263,9 @@ document.addEventListener("click", (event) => {
   if (control.dataset.zoom === "fit") {
     const toWhole = fitPlayers || manual !== 1;
     resetZoom(!toWhole);
-    if (!toWhole && !fitPlayers) manual = 2;
+    if (!toWhole && (!fitPlayers || (layoutsReady && cameraView(1).z <= cameraView(1, []).z))) {
+      manual = 2;
+    }
     render();
   }
 });
@@ -1445,6 +1461,7 @@ for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
   const centre = { x: 50, y: 50 };
   const framePoint = (x: number, y: number) => {
     const box = svg.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return centre;
     return { x: 100 * (x - box.left) / box.width, y: 100 * (y - box.top) / box.height };
   };
   const zoom = (factor: number, from = centre, to = from): void => {
@@ -1482,7 +1499,8 @@ for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
   });
   svg.addEventListener("wheel", (event) => {
     event.preventDefault();
-    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? svg.clientHeight : 1);
+    const pageHeight = event.deltaMode === 2 ? svg.getBoundingClientRect().height || window.innerHeight : 1;
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : pageHeight);
     if (pixels !== 0) zoom(Math.exp(-pixels * 0.002), framePoint(event.clientX, event.clientY));
   }, { passive: false });
   svg.addEventListener("keydown", (event) => {
@@ -1494,9 +1512,9 @@ for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
       chooseCompany(id);
       return;
     }
-    if (event.key === "+" || event.key === "-") {
+    if (event.key === "+" || event.key === "=" || event.key === "-") {
       event.preventDefault();
-      zoom(event.key === "+" ? 1.25 : 1 / 1.25);
+      zoom(event.key === "-" ? 1 / 1.25 : 1.25);
       return;
     }
     let dx = 0;

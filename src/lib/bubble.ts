@@ -8,7 +8,8 @@
 
 import { arrowCurve, arrowsForDate, bubblesForDate, formatDate, formatValue, FRAME, totalForDate } from "./layout.ts";
 import type { Arrow, Bubble, Placed } from "./layout.ts";
-import { kindColour } from "./data.ts";
+import { datasetId, kindColour } from "./data.ts";
+import type { DatasetId } from "./data.ts";
 import { clampPan, dayView, panView, ringRatio, sceneTransform } from "./camera.ts";
 import type { Pan, PeakDay } from "./camera.ts";
 
@@ -101,6 +102,7 @@ type LiveArrow = {
 };
 
 type Drawing = {
+  svg: SVGSVGElement;
   bubbles: Map<string, LiveBubble>;
   arrows: Map<string, LiveArrow>;
   scene: SVGGElement;
@@ -141,18 +143,22 @@ function nameWidth(name: SVGTextElement, text: string): number {
   name.textContent = previousText;
   name.style.fontSize = previousSize;
   name.style.display = previousDisplay;
-  // A hidden SVG reports no length; the rough count then keeps the label from being drawn wide.
-  const width = measured > 0 ? measured : [...text].length * 55;
-  textWidths.set(text, width);
-  return width;
+  // A hidden SVG reports no length; return an estimate without poisoning the shared cache.
+  if (measured > 0) {
+    textWidths.set(text, measured);
+    return measured;
+  }
+  return [...text].length * 55;
 }
 
 // Before the font has loaded, a name is measured in the fallback font. Once the real one is ready
-// every width is measured again, and each drawing is painted once more, so a long name is split or
-// hidden on the width it is really drawn at.
+// every width is measured again, and each visible drawing is painted once more, so a long name is
+// split or hidden on the width it is really drawn at.
 globalThis.document?.fonts.ready.then(() => {
   textWidths.clear();
-  for (const drawing of liveDrawings) paintAll(drawing);
+  for (const drawing of liveDrawings) {
+    if (drawing.svg.getBoundingClientRect().width > 0) paintAll(drawing);
+  }
 });
 
 function frameCircle(className: string): SVGCircleElement {
@@ -429,7 +435,7 @@ function paintBubble(live: LiveBubble, drawing: Drawing, ringed: boolean): boole
 
   // Which labels show depends on the size of the circle on screen.
   const onScreen = r * zoom;
-  const showLogo = !isGroup && onScreen >= 6.5;
+  const showLogo = !isGroup && Boolean(bubble.ticker) && onScreen >= 6.5;
   const showName = onScreen >= 3.4;
   const showValue = onScreen >= 7;
 
@@ -546,7 +552,7 @@ function paintBubble(live: LiveBubble, drawing: Drawing, ringed: boolean): boole
     value.style.fontSize = `${fixed(valueSize)}px`;
     value.textContent = formatValue(bubble.value);
   }
-  if (ringed && !showName && !live.leaving) return true;
+  if (ringed && nameLines.length === 0 && !live.leaving) return true;
   node.outsideName.style.display = "none";
   return false;
 }
@@ -854,13 +860,19 @@ function updateArrows(
   }
 }
 
+const DATASET_LABELS: Record<DatasetId, string> = {
+  ai: "AI",
+  dotcom: "Dot-com",
+  housing: "Housing",
+};
+
 function ariaLabel(date: string, bubbles: Bubble[]): string {
   const top = [...bubbles]
     .sort((a, b) => b.value - a.value || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .slice(0, 5)
     .map((bubble) => `${bubble.name} ${formatValue(bubble.value)}`)
     .join(", ");
-  return `AI companies on ${formatDate(date)}, sized by value: ${top || "none yet"}`;
+  return `${DATASET_LABELS[datasetId]} companies on ${formatDate(date)}, sized by value: ${top || "none yet"}`;
 }
 
 // The camera glides to its new place, unless the visitor asked for reduced motion.
@@ -970,6 +982,7 @@ export function renderBubble(
   let drawing = existing;
   if (!drawing) {
     drawing = {
+      svg,
       bubbles: new Map(),
       arrows: new Map(),
       scene,
@@ -1013,6 +1026,20 @@ export function renderBubble(
   updateArrows(drawing, arrowLayer, arrows, options.strongArrows);
   glide(drawing);
 
+}
+
+export function stopBubble(svg: SVGSVGElement): void {
+  const drawing = drawings.get(svg);
+  if (drawing?.raf !== null && drawing?.raf !== undefined) {
+    cancelAnimationFrame(drawing.raf);
+    drawing.raf = null;
+  }
+  const rings = svg.querySelector<SVGGElement>("g.burst-rings");
+  const pending = rings ? ringFrames.get(rings) : undefined;
+  if (pending !== undefined) {
+    cancelAnimationFrame(pending);
+    ringFrames.delete(rings!);
+  }
 }
 
 // Transparent targets can overlap; use the nearest visible company centre, not SVG paint order.

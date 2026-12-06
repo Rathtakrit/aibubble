@@ -1571,7 +1571,8 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 /* Short desktop windows keep the strip's 44px hit area and the pill controls,
    dropping labels that cannot fit in the tighter bands rather than clipping them. */
 @media (min-width: 900px) and (max-height: 760px) {
-  .timeline { padding-top: 6px; padding-bottom: 6px; }
+  .site-header { padding-block: 8px; }
+  .timeline { padding-top: 4px; padding-bottom: 4px; }
   .layout-desktop { --timeline-extra: 88px; }
   .timeline-inner {
     --timeline-line: 48px;
@@ -1654,6 +1655,14 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     grid-area: 2 / 2;
     place-self: center;
     margin: 0;
+  }
+}
+
+@media (min-width: 1048px) and (max-height: 760px) {
+  .timeline-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
 }
 
