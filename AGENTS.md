@@ -20,6 +20,8 @@ This repo is public. Anyone can read every file, issue, pull request and commit,
 - Works at phone width (layout C) and desktop (layout B). Touch targets at least 44 px. Respect reduced motion.
 - Before finishing, `npm run check` (data check, unit tests, type check, build) and `npx playwright test` (browser
   checks of the timeline and Compare at both widths) pass.
+- Before `npx playwright test`, run `~/tools/bin/stop-port 4321`. Run one Playwright suite at a time across all
+  worktrees and sessions.
 
 ## Night shift
 For runs started by `.github/workflows/night-shift.yml`. You run unattended: nobody can answer questions.
