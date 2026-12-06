@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone tabs A · drop-down</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Instrument+Serif&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1E3A8A}a:hover{color:#142A66}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F5EFE3; color: #1B1A17; font-family: 'Instrument Sans', sans-serif; position: relative; overflow: hidden">
+  <div style="position: absolute; left: 0; right: 0; top: 57px; height: 420px; background-image: radial-gradient(#D6CCB9 1px, transparent 1px); background-size: 16px 16px; display: flex; justify-content: center; align-items: center">
+    <svg width="320" height="320" viewBox="0 0 320 320" aria-hidden="true"><circle cx="160" cy="160" r="156" fill="#F5EFE3" stroke="#1B1A17" stroke-width="1.5"></circle><circle cx="170" cy="140" r="30" fill="#F5EFE3" stroke="#1B1A17" stroke-width="1.5"></circle><circle cx="110" cy="190" r="22" fill="none" stroke="#57534B"></circle><circle cx="90" cy="120" r="16" fill="none" stroke="#57534B" stroke-dasharray="3 3"></circle><circle cx="200" cy="300" r="110" fill="none" stroke="#57534B"></circle></svg>
+  </div>
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 330px; background: #F5EFE3; border-top: 1px solid #1B1A17; border-radius: 16px 16px 0 0; padding: 14px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+    <span style="align-self: center; width: 40px; height: 4px; border-radius: 2px; background: #CFC5B2"></span>
+    <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #1E3A8A">AI bubble</span>
+    <span style="font-family: 'Instrument Serif', serif; font-size: 30px; line-height: 1.05">[News headline]</span>
+    <span style="font-size: 15px; color: #2E2B26">[One-line summary]</span>
+  </div>
+  <div style="position: absolute; inset: 0; z-index: 1; background: rgba(27,26,23,0.28)"></div>
+  <div style="position: relative; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid #CFC5B2; background: #F5EFE3">
+    <span style="font-family: 'Instrument Serif', serif; font-style: italic; font-size: 24px; flex: 1">Bubble</span>
+    <span style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid #1B1A17; background: #F5EFE3; border-radius: 999px; font-size: 14px; font-weight: 500">AI<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4" fill="none" stroke="#1B1A17" stroke-width="1.5"></path></svg></span>
+    <span style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; color: #1E3A8A; font-size: 14px; font-weight: 600">Vote →</span>
+  </div>
+  <div style="position: absolute; z-index: 2; left: 0; right: 0; top: 57px; background: #F5EFE3; border-bottom: 1px solid #1B1A17; border-radius: 0 0 16px 16px; padding: 8px 12px 14px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 10px 24px rgba(27,26,23,0.14)">
+      <div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; border-radius: 10px; background: #ECE4D5;"><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Instrument Serif', serif; font-size: 24px; line-height: 1.05">AI</span><span style="font-size: 13px; color: #57534B">Today</span></div><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="#1E3A8A" stroke-width="2"></path></svg></div>
+      <div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; border-radius: 10px;"><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Instrument Serif', serif; font-size: 24px; line-height: 1.05">Dot-com</span><span style="font-size: 13px; color: #57534B">The 1990s</span></div></div>
+      <div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; border-radius: 10px;"><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Instrument Serif', serif; font-size: 24px; line-height: 1.05">Housing</span><span style="font-size: 13px; color: #57534B">The 2000s</span></div></div>
+      <div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; border-radius: 10px;"><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Instrument Serif', serif; font-size: 24px; line-height: 1.05">Compare</span><span style="font-size: 13px; color: #57534B">All three side by side</span></div></div>
+  </div>
+  <div style="position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 5; background: #FFF8D6; border: 1px solid #CFC5B2; padding: 10px 12px; font-size: 12px; line-height: 1.45; color: #2E2B26"><b>A · Drop-down from the pill · chosen.</b> Opens under the header, map dimmed. Closes on: choosing a page, tapping the dim area, tapping the pill again, Esc. The bottom sheet stays where it was. Reduced motion: appears without sliding.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

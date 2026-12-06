@@ -4,7 +4,8 @@ import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
 import { datasets, comparisonLine, formatTotal, moments, momentOptions, packedOn, totalOn } from "../lib/compare.ts";
-import { SITE_NAME } from "../lib/site.ts";
+import PhonePagePicker from "./PhonePagePicker.astro";
+import { pages, SITE_NAME } from "../lib/site.ts";
 const pageTitle = `Compare | ${SITE_NAME}`;
 const description = "Compare the AI, dot-com and housing bubbles side by side, by size and by change.";
 const names = { ai: "AI", dotcom: "Dot-com", housing: "Housing" };
@@ -34,12 +35,13 @@ const dayLabel = (date: string) => new Intl.DateTimeFormat("en-GB", { day: "nume
     <div class="compare-page">
       <header class="site-header">
         <a class="wordmark" href="/">Bubble</a>
-        <nav class="site-nav mode-switch" aria-label="Sections">
-          <a class="nav-item mode-button" href="/">AI</a>
-          <a class="nav-item mode-button" href="/past/dotcom/">Dot-com</a>
-          <a class="nav-item mode-button" href="/past/housing/">Housing</a>
-          <a class="nav-item mode-button nav-current" href="/compare/" aria-current="page">Compare</a>
+        <nav class="site-nav" aria-label="Sections">
+          {pages.map((page) => (
+            <a class:list={["nav-item", page.id === "compare" && "nav-current"]} href={page.href}
+              aria-current={page.id === "compare" ? "page" : undefined}>{page.label}</a>
+          ))}
         </nav>
+        <PhonePagePicker current="compare" />
       </header>
       <main id="compare">
         <div class="heading">

@@ -103,7 +103,8 @@ dialog input { accent-color: var(--accent); width: 20px; height: 20px; flex-shri
   /* The default rows take 286.5px outside the SVG; 289px of SVG height preserves a 260px diameter. */
   .drawing [data-size] { max-height: max(289px, calc(100dvh - 287px)); }
 }
-@media (max-width: 899px) {
+@media (width < 900px) {
+  .site-header:has(.phone-page-picker) .site-nav { display: none; }
   .compare-page { min-height: 100dvh; font-size: 15px; line-height: 1.45; background-image: radial-gradient(var(--paper-dot) 1px,transparent 1px); background-size: 20px 20px; }
   .site-header { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 12px; background: var(--paper); }
   .wordmark { flex: none; border: 1px solid var(--ink); padding: 0 12px; font-size: 22px; }

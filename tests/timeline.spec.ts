@@ -628,17 +628,19 @@ test('phone Explore money-flow legend: AI fits one line and past sets at most tw
 });
 
 for (const [width, height] of [[390, 844], [360, 780]]) {
-  test(`phone at ${width}x${height}: map tabs and docked timeline stay usable`, async ({ page, isMobile }) => {
+  test(`phone at ${width}x${height}: page picker and docked timeline stay usable`, async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Phone layout');
     await page.setViewportSize({ width, height });
     await open(page, '/', middle);
     await page.evaluate(() => document.fonts.ready.then(() => null));
     const panel = sheet(page);
     const nav = page.locator('.map-top').getByRole('navigation', { name: 'Bubbles' });
-    const links = nav.getByRole('link');
-    await expect(links).toHaveText(['AI', 'Dot-com', 'Housing', 'Compare']);
-    await expect(panel.locator('.mode-switch')).toHaveCount(0);
-    await expect(links.first()).toHaveAttribute('aria-current', 'page');
+    const pill = page.locator('.map-top .page-pill');
+    await pill.tap();
+    await expect(nav.locator('.phone-page-label')).toHaveText(['AI', 'Dot-com', 'Housing', 'Compare']);
+    await expect(panel.locator('.phone-page-picker')).toHaveCount(0);
+    await expect(nav.getByRole('link').first()).toHaveAttribute('aria-current', 'page');
+    await pill.tap();
 
     const dragHandle = async (name: string, dy: number) => {
       const handle = await box(panel.getByRole('button', { name }), name);
@@ -678,7 +680,7 @@ for (const [width, height] of [[390, 844], [360, 780]]) {
     await expect(panel.locator('.dock-title')).toHaveText(middle.title);
     await expectMapToFit();
 
-    const tabs = await box(nav, 'Map tabs');
+    const tabs = await box(pill, 'Page picker');
     const wordmark = await box(page.locator('.wordmark-chip'), 'Wordmark');
     expect(wordmark.x + wordmark.width).toBeLessThan(tabs.x);
     expect(Math.abs(wordmark.y + wordmark.height / 2 - tabs.y - tabs.height / 2)).toBeLessThanOrEqual(1);
@@ -700,6 +702,7 @@ for (const [width, height] of [[390, 844], [360, 780]]) {
     await expect(panel).toHaveAttribute('data-sheet-state', 'open');
 
     for (const [name, path] of [['AI', '/'], ['Dot-com', '/past/dotcom/'], ['Housing', '/past/housing/'], ['Compare', '/compare/']]) {
+      await pill.tap();
       const link = nav.getByRole('link', { name, exact: true });
       const target = await box(link, name);
       expect(target.height, name).toBeGreaterThanOrEqual(44);
@@ -708,7 +711,9 @@ for (const [width, height] of [[390, 844], [360, 780]]) {
       await expect.poll(() => new URL(page.url()).pathname).toBe(path);
       if (name !== 'Compare') {
         await expect(page.locator('body')).toHaveAttribute('data-mode', 'story');
+        await pill.tap();
         await expect(nav.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+        await pill.tap();
       }
     }
   });
