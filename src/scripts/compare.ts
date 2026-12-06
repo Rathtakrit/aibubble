@@ -340,7 +340,6 @@ if (root) {
       barLabel.setAttribute("text-anchor", falling ? "end" : "start");
       barLabel.setAttribute("y", String(184 + index * 140));
       barLabel.setAttribute("dominant-baseline", "middle");
-      // Reserve room for the full label beyond either bar's end, on one shared scale.
       const width = frame.change === null || frame.change === 0 ? 0 : Math.max(3 * unitsPerPixel, Math.abs(frame.change) / changeMaximum * barReach);
       const length = falling ? -width : width;
       const bar = query<SVGRectElement>(`[data-bar="${index}"]`);

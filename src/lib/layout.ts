@@ -163,9 +163,6 @@ type SimNode = SimulationNodeDatum & {
 };
 type SimLink = { source: SimNode; target: SimNode };
 
-// Circles may not overlap: each pair that sits too close is pushed apart in proportion
-// to the overlap, the heavier circle moving less. Like d3-force's collide, this ignores
-// alpha so it fully corrects what it finds.
 function collideForce(
   gaps: Float64Array,
   stride: number,
@@ -768,8 +765,6 @@ export function dayLayouts(
     left.date < right.date ? -1 : left.date > right.date ? 1 : 0);
   let nextDeal = 0;
 
-  // One simulation and one set of forces, reused every day: the node and link arrays are
-  // mutated in place, so the layout runs cleanly across thousands of days.
   const nodes: SimNode[] = [];
   const byId = new Map<string, SimNode>();
   const links: SimLink[] = [];

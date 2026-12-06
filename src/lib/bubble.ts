@@ -151,9 +151,6 @@ function nameWidth(name: SVGTextElement, text: string): number {
   return [...text].length * 55;
 }
 
-// Before the font has loaded, a name is measured in the fallback font. Once the real one is ready
-// every width is measured again, and each visible drawing is painted once more, so a long name is
-// split or hidden on the width it is really drawn at.
 globalThis.document?.fonts.ready.then(() => {
   textWidths.clear();
   for (const drawing of liveDrawings) {

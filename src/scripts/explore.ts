@@ -53,7 +53,6 @@ import {
   type TimelineWindow,
 } from "../lib/timeline.ts";
 
-// The page says which data set it shows; load only that set before anything reads from the data.
 const requested = document.body.dataset.dataset;
 const loadDataset = requested === "dotcom"
   ? () => import("../lib/datasets/dotcom.ts")
@@ -158,7 +157,6 @@ let visibleTimeline = fullTimeline;
 let timelineTarget = fullTimeline;
 let timelineFrame: number | null = null;
 let timelineHandle = 50;
-let glideHandleX: number | undefined;
 let scrubPointer: number | null = null;
 const timelineMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const desktopLayout = window.matchMedia("(min-width: 900px)");
@@ -297,11 +295,7 @@ function drawTimeline(): void {
     stripSlider.setAttribute("aria-valuetext", dayLabel(day));
   }
   drawTimelineDots(inner, visibleTimeline);
-  let current = timelineHandle;
-  if (glideHandleX !== undefined) {
-    const { left, width } = inner.getBoundingClientRect();
-    current = timelineHandle = (glideHandleX - left) / width * 100;
-  }
+  const current = timelineHandle;
   inner.style.setProperty("--timeline-current", `${current}%`);
   const marker = inner.querySelector<HTMLElement>("[data-timeline-current]");
   if (marker) {
@@ -380,7 +374,6 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
   timelineTarget = target;
   timelineTargetHandle = endHandle;
   if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
-  glideHandleX = undefined;
   if (timelineMotion.matches || immediate || !timelineDrawn || scrubPointer !== null ||
     (!chapterStep && sameWindow && timelineHandle === endHandle)) {
     timelineDrawn = true;
@@ -391,18 +384,8 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
     return;
   }
   const from = visibleTimeline;
-  const handleOffset = timelineHandle - timelineHandleAt(from);
-  const inner = chapterStep ? timelineInner : null;
-  const marker = inner?.querySelector<HTMLElement>("[data-timeline-current]");
-  let handlePath: { start: number; end: number } | undefined;
-  if (inner?.clientWidth && marker) {
-    // Ease between painted endpoints; following the selected dot mid-glide can backtrack.
-    const { left, width } = inner.getBoundingClientRect();
-    const start = marker.getBoundingClientRect().x;
-    const end = left + width * endHandle / 100;
-    handlePath = { start, end };
-    glideHandleX = start;
-  }
+  const startHandle = timelineHandle;
+  const handleOffset = startHandle - timelineHandleAt(from);
   const start = performance.now();
   function glide(now: number): void {
     const t = Math.min(1, Math.max(0, (now - start) / (sameWindow ? 300 : 900)));
@@ -413,11 +396,9 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
       end: from.end + (target.end - from.end) * eased,
       ids: target.ids,
     };
-    if (handlePath && t < 1) {
-      glideHandleX = handlePath.start + (handlePath.end - handlePath.start) * eased;
+    if (chapterStep) {
+      timelineHandle = t === 1 ? endHandle : startHandle + (endHandle - startHandle) * eased;
     } else {
-      glideHandleX = undefined;
-      // Follow the changing scale during zoom, and ease from the old handle on a news step.
       const position = timelineHandleAt(visibleTimeline);
       timelineHandle = t === 1 ? endHandle
         : Math.max(0, Math.min(100, position + handleOffset * (1 - eased)));
@@ -432,7 +413,6 @@ timelineMotion.addEventListener("change", () => {
   if (!timelineMotion.matches) return;
   if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
   timelineFrame = null;
-  glideHandleX = undefined;
   visibleTimeline = timelineTarget;
   timelineHandle = timelineTargetHandle;
   drawTimeline();
@@ -1336,7 +1316,6 @@ function startTimelineScrub(pointerId: number): void {
   // Hold the mapping still under the pointer, including when a glide was interrupted.
   if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
   timelineFrame = null;
-  glideHandleX = undefined;
   timelineTarget = visibleTimeline;
 }
 
