@@ -10,8 +10,8 @@
   // The owner creates the database and pastes its ID here before merging.
   "d1_databases": [{
     "binding": "DB",
-    "database_name": "will-it-pop-votes",
-    "database_id": "OWNER-FILLS-IN",
+    "database_name": "will-it-pop",
+    "database_id": "fbff309d-60cc-43ec-9085-eda4825e338b",
     "migrations_dir": "migrations"
   }],
   "previews": {}
