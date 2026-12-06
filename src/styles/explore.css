@@ -245,15 +245,6 @@ body { --bubble-caption-size: 13px; }
   color: var(--ink);
 }
 
-.players-line {
-  color: var(--ink-2);
-}
-
-.players-line strong {
-  font-weight: 600;
-  color: var(--ink);
-}
-
 .latest-label {
   margin: 18px 0 0;
   font-size: 14px;
@@ -1491,11 +1482,6 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     --source-gap: 8px;
   }
 
-  .story-column .players-line {
-    margin: 18px 0 0;
-    font-size: 14px;
-  }
-
   .story-column .button-row {
     margin-top: 22px;
   }
@@ -1649,10 +1635,6 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 
   .story-column :is(.source, .story-sources) {
     --source-gap: 4px;
-  }
-
-  .story-column .players-line {
-    margin: 10px 0 0;
   }
 
   .story-column .button-row {
