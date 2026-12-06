@@ -95,7 +95,6 @@ const STORY_ENABLED = document.body.dataset.storyEnabled === "true";
 const ordered = inDateOrder(news.filter((item) => item.kind === "money" && item.date >= FIRST_DAY));
 const byId = new Map(ordered.map((item) => [item.id, item]));
 const dealById = new Map(deals.map((deal) => [deal.id, deal]));
-const nameOf = new Map(companies.map((company) => [company.id, company.name]));
 const companyById = new Map(companies.map((company) => [company.id, company]));
 const lastDate = defaultDate();
 const openingItem: NewsItem | undefined = ordered[isPast ? 0 : ordered.length - 1];
@@ -438,10 +437,6 @@ function setText(name: string, text: string): void {
   }
 }
 
-function namesOf(ids: readonly string[]): string {
-  return ids.map((id) => nameOf.get(id) ?? id).join(", ");
-}
-
 // The label for a news item shows its day and title.
 function ariaFor(itemTitle: string, date: string): string {
   return `${dayLabel(date)}, ${itemTitle}`;
@@ -639,10 +634,6 @@ function render(soon = false, chapterStep = false): void {
     // The docked sheet's one line: the news title, ellipsed to the width it has.
     setText("dock-title", item.title);
     setText("summary", item.summary);
-    setText("names-desktop", namesOf(item.players));
-    for (const line of document.querySelectorAll<HTMLElement>("[data-players-line]")) {
-      line.hidden = item.players.length === 0;
-    }
     const kind = pillKind(item, deals);
     for (const pill of document.querySelectorAll<HTMLElement>('[data-bind="pill"]')) {
       pill.className = `pill pill-${pillClass(kind)}`;
