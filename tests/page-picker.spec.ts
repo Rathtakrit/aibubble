@@ -52,3 +52,29 @@ test('phone page picker dismisses over the sheet without moving it, and navigate
   // The story adds its default chapter to the address after arrival.
   await expect(page).toHaveURL('/past/dotcom/?chapter=1');
 });
+
+test('404 header links fit without clipping at 360px and keep 44px touch targets', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 360, height: 780 } : { width: 1280, height: 800 });
+  await page.goto('/404.html');
+  await page.evaluate(() => document.fonts.ready.then(() => null));
+  const metrics = await page.evaluate(() => ({
+    overflowX: document.documentElement.scrollWidth - window.innerWidth,
+    links: [...document.querySelectorAll<HTMLElement>('.site-header a')]
+      .filter(el => el.checkVisibility())
+      .map(el => {
+        const rect = el.getBoundingClientRect();
+        return {
+          text: el.textContent?.trim(),
+          width: rect.width,
+          height: rect.height,
+          clipped: el.scrollWidth > el.clientWidth + 1,
+        };
+      }),
+  }));
+  expect(metrics.overflowX).toBeLessThanOrEqual(0);
+  for (const link of metrics.links) {
+    expect(link.clipped, `${link.text} should not clip`).toBe(false);
+    expect(link.height, `${link.text} height`).toBeGreaterThanOrEqual(44);
+    expect(link.width, `${link.text} width`).toBeGreaterThanOrEqual(44);
+  }
+});

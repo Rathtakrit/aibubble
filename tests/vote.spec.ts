@@ -231,3 +231,21 @@ test('Vote from Dot-com and direct /?vote open on AI and close to its first chap
     await expect(voteHeader(page)).toBeFocused();
   }
 });
+
+test('reopening Vote retries loading totals after an earlier failure', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('aibubble-pop-guess', JSON.stringify({ choice: 'never' })));
+  let calls = 0;
+  await page.route('**/api/votes', route => {
+    calls += 1;
+    if (calls === 1) return route.fulfill({ status: 500 });
+    return route.fulfill({ json: totals });
+  });
+  await openFromStory(page);
+  await expect(card(page).getByRole('status')).toHaveText('Guesses can’t load right now.');
+  await back(page).click();
+  await expect(card(page)).toBeHidden();
+  await storyEntry(page).click();
+  await expect(card(page)).toContainText('102 people have guessed.');
+  await expect(card(page).getByRole('img', { name: /Middle guess/ })).toBeVisible();
+  expect(calls).toBe(2);
+});
