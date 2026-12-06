@@ -868,10 +868,6 @@ function draftGuess(): Guess | null {
   return voteChoice === "when" && voteYear && voteMonth ? { choice: "when", month: `${voteYear}-${voteMonth}` } : null;
 }
 
-function guessCount(count: number): string {
-  return `${count.toLocaleString("en-US")} ${count === 1 ? "guess" : "guesses"}`;
-}
-
 function drawVoteChart(svg: SVGElement, layout: ReturnType<typeof layoutGuesses>, shares: string[]): void {
   const { dots, alreadyR, neverR, median, you, ticks } = layout;
   svg.replaceChildren();
@@ -920,7 +916,10 @@ function renderVote(): void {
     element("picker").hidden = voteChoice !== "when";
     element("error").hidden = !voteError;
     element("error").textContent = voteError;
-    element("total").textContent = totals ? ` ${guessCount(totals.total)} so far.` : "";
+    element("footer").hidden = !totals;
+    element("total").textContent = totals
+      ? `${totals.total.toLocaleString("en-US")} ${totals.total === 1 ? "person has" : "people have"} guessed.`
+      : "";
     card.querySelector<HTMLButtonElement>('[data-action="vote-cast"]')!.disabled = voteSaving || !draftGuess();
     for (const button of card.querySelectorAll<HTMLButtonElement>('[data-action="vote-pick"]')) {
       const { voteChoice: choice, voteYear: year, voteMonth: month } = button.dataset;
@@ -933,7 +932,7 @@ function renderVote(): void {
     chart.toggleAttribute("hidden", !totals);
     element("tallies").hidden = !totals;
     element("chart-note").textContent = layout
-      ? `Every dot is ${guessCount(layout.dotValue)}, placed on the month people picked.`
+      ? ""
       : voteLoad === "failed" ? "Guesses can’t load right now." : "Loading guesses…";
     if (layout) {
       drawVoteChart(chart, layout, shares);

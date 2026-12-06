@@ -74,7 +74,8 @@ test('story vote is lazy, persists across reload, and can be changed', async ({ 
   expect(body).toEqual({ choice: 'when', month: '2028-08', voter: expect.stringMatching(voterPattern) });
   await expect(card(page)).toContainText('Your guess: Aug 2028');
   await expect(card(page).getByRole('img', { name: /Middle guess.*16% already popped/ })).toBeVisible();
-  await expect(card(page)).toContainText("Visitors' guesses, not a forecast. 102 guesses so far.");
+  await expect(card(page)).toContainText('102 people have guessed.');
+  await expect(card(page)).not.toContainText('Every dot');
   expect(requests).toEqual(['GET /api/votes', 'POST /api/vote']);
   await shot('results');
   await back(page).click();
