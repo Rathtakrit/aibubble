@@ -16,5 +16,12 @@
   }],
   // Workers Logs: the owner reads the cause of a failed database call in the dashboard.
   "observability": { "enabled": true },
-  "previews": {}
+  // Previews share the live database by the owner's choice (6 Dec); test votes are deleted after testing.
+  "previews": {
+    "d1_databases": [{
+      "binding": "DB",
+      "database_name": "will-it-pop",
+      "database_id": "fbff309d-60cc-43ec-9085-eda4825e338b"
+    }]
+  }
 }
