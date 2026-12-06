@@ -27,6 +27,8 @@ import type { Chapter } from "../lib/story.ts";
 import { SHEET_TAP_PX, snapSheet } from "../lib/sheet.ts";
 import type { SheetState } from "../lib/sheet.ts";
 import { readVisit, restoreTabLinks, tabStorage, writeVisit } from "../lib/visit.ts";
+import { guessLabel, layoutGuesses, readGuess, voteStorage, voterId, writeGuess } from "../lib/vote.ts";
+import type { Guess, Totals } from "../lib/vote.ts";
 import type { Visit } from "../lib/visit.ts";
 import {
   dateAt,
@@ -128,6 +130,7 @@ let chapterIndex: number | null = null;
 let storyReturn = 0;
 // Whether "All chapters" has the list of chapters open.
 let storyListOpen = false;
+let voteOpen = false;
 let fitPlayers = false;
 let manual = 1;
 let changeFromPeak: string | undefined;
@@ -553,7 +556,7 @@ function render(soon = false, chapterStep = false): void {
   const count = ordered.length;
 
   // Which of the states the card is in. A day before every item has no latest item to offer.
-  const state =
+  const state = voteOpen ? "vote" :
     storyChapter !== null
       ? storyListOpen
         ? "story-list"
@@ -569,6 +572,11 @@ function render(soon = false, chapterStep = false): void {
     block.hidden = block.dataset.block !== state;
   }
 
+  document.body.toggleAttribute("data-vote-open", voteOpen);
+  for (const entry of document.querySelectorAll<HTMLElement>("[data-vote-latest]")) {
+    entry.hidden = item === null || item.id !== ordered.at(-1)?.id;
+  }
+
   // Story shows chapter dates and hides Explore's news dates and kicker.
   const inStory = storyChapter !== null;
   const atLastChapter = storyAt === chapters.length - 1;
@@ -581,7 +589,7 @@ function render(soon = false, chapterStep = false): void {
   timelineEarlier.setAttribute("aria-label", timelineEarlier.title);
   timelineNext.setAttribute("aria-label", timelineNext.title);
   for (const sheet of document.querySelectorAll<HTMLElement>("[data-sheet]")) {
-    sheet.setAttribute("aria-label", storyChapter !== null ? "Chapter" : "News item");
+    sheet.setAttribute("aria-label", voteOpen ? "Your guess" : storyChapter !== null ? "Chapter" : "News item");
   }
 
   if (storyChapter && storyAt !== null) {
@@ -604,11 +612,15 @@ function render(soon = false, chapterStep = false): void {
       button.disabled = storyAt === 0;
     }
     timelineNext.disabled = false;
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action="chapter-next"]')) {
-      if (button !== timelineNext) {
-        button.textContent = atLastChapter ? nextChapterLabel : `${nextChapterLabel} →`;
-      }
+    const storyNext = desktop.querySelector<HTMLButtonElement>("[data-story-next]");
+    const voteEntry = !isPast && atLastChapter;
+    if (storyNext) {
+      storyNext.dataset.action = voteEntry ? "vote-open" : "chapter-next";
+      storyNext.textContent = voteEntry ? "Your guess: will it pop? →"
+        : atLastChapter ? nextChapterLabel : `${nextChapterLabel} →`;
     }
+    const phoneEntry = phoneSheet.querySelector<HTMLButtonElement>("[data-vote-story-phone]");
+    if (phoneEntry) phoneEntry.hidden = !voteEntry;
     for (const button of document.querySelectorAll<HTMLElement>('[data-action="story-open"]')) {
       button.setAttribute("aria-expanded", String(storyListOpen));
     }
@@ -845,10 +857,191 @@ function focusVisible(selector: string): void {
   }
 }
 
+const voteCards = document.querySelectorAll<HTMLElement>('[data-block="vote"]');
+let voteOrigin: HTMLElement | null = null;
+let savedGuess: Guess | null = null;
+let voteChoice: Guess["choice"] | undefined;
+let voteYear: string | undefined;
+let voteMonth: string | undefined;
+let voteResults = false;
+let voteTotals: Totals | null = null;
+let voteLoad: "idle" | "loading" | "failed" = "idle";
+let voteSaving = false;
+let voteError = "";
+
+function draftGuess(): Guess | null {
+  if (voteChoice === "already" || voteChoice === "never") return { choice: voteChoice };
+  return voteChoice === "when" && voteYear && voteMonth ? { choice: "when", month: `${voteYear}-${voteMonth}` } : null;
+}
+
+function guessCount(count: number): string {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? "guess" : "guesses"}`;
+}
+
+function drawVoteChart(svg: SVGElement, layout: ReturnType<typeof layoutGuesses>, shares: string[]): void {
+  const { dots, alreadyR, neverR, median, you, ticks } = layout;
+  svg.replaceChildren();
+  svg.setAttribute("aria-label", `${median ? `Middle guess: ${median.label}.` : "No middle guess yet."} ${shares[0]} already popped, ${shares[1]} will pop later, ${shares[2]} won’t pop.`);
+  const ink = "var(--ink)", muted = "var(--ink-2)", red = "var(--key-date)", blue = "var(--accent)";
+  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
+    if (text) node.textContent = text;
+    svg.append(node);
+  };
+  const label = (x: number, y: number, text: string, fill = muted, size = 11, weight = 400) =>
+    add("text", { x, y, fill, "text-anchor": "middle", "font-size": size, "font-weight": weight }, text);
+  add("line", { x1: 0, x2: 400, y1: 132, y2: 132, stroke: ink, "stroke-width": 1.5 });
+  add("line", { x1: 44, x2: 44, y1: 40, y2: 140, stroke: ink, "stroke-dasharray": "3 3" });
+  label(44, 34, "Today");
+  add("circle", { cx: 20, cy: 132 - alreadyR, r: alreadyR, fill: red, "fill-opacity": 0.14, stroke: red, "stroke-width": 1.5 });
+  add("circle", { cx: 378, cy: 132 - neverR, r: neverR, fill: muted, "fill-opacity": 0.12, stroke: muted, "stroke-width": 1.5, "stroke-dasharray": "3 2" });
+  for (const { x, y } of dots) add("circle", { cx: x, cy: y, r: 2.6, fill: blue, "fill-opacity": 0.75 });
+  if (median) {
+    add("line", { x1: median.x, x2: median.x, y1: 52, y2: 132, stroke: red, "stroke-width": 1.5 });
+    label(Math.max(89, Math.min(311, median.x)), 46, `Middle guess · ${median.label}`, red, 12, 600);
+  }
+  if (you) {
+    add("circle", { cx: you.x, cy: you.y, r: 6, fill: "none", stroke: ink, "stroke-width": 1.5 });
+    const nearMedian = median && Math.abs(you.x - Math.max(89, Math.min(311, median.x))) < 100;
+    const y = nearMedian && you.y < 67 ? Math.min(24, you.y - 10) : you.y - 10;
+    add("text", { x: you.x, y, fill: ink, stroke: "var(--paper)", "stroke-width": 3,
+      "paint-order": "stroke", "text-anchor": "middle", "font-size": 11, "font-weight": 600 }, "You");
+  }
+  for (const tick of ticks) label(tick.x, 150, tick.label);
+  label(20, 164, "Popped");
+  label(378, 164, "Never");
+}
+
+function renderVote(): void {
+  const totals = voteTotals;
+  const layout = voteResults && totals ? layoutGuesses(totals, savedGuess) : null;
+  const shares = totals ? [totals.already, totals.total - totals.already - totals.never, totals.never]
+    .map(count => `${totals.total ? Math.round(count / totals.total * 100) : 0}%`) : [];
+  for (const card of voteCards) {
+    const element = (name: string) => card.querySelector<HTMLElement>(`[data-vote-${name}]`)!;
+    element("form").hidden = voteResults;
+    element("results").hidden = !voteResults;
+    element("picker").hidden = voteChoice !== "when";
+    element("error").hidden = !voteError;
+    element("error").textContent = voteError;
+    element("total").textContent = totals ? ` ${guessCount(totals.total)} so far.` : "";
+    card.querySelector<HTMLButtonElement>('[data-action="vote-cast"]')!.disabled = voteSaving || !draftGuess();
+    for (const button of card.querySelectorAll<HTMLButtonElement>('[data-action="vote-pick"]')) {
+      const { voteChoice: choice, voteYear: year, voteMonth: month } = button.dataset;
+      button.setAttribute("aria-pressed", String(choice ? choice === voteChoice : year ? year === voteYear : month === voteMonth));
+      button.disabled = voteSaving;
+    }
+    if (!voteResults || !savedGuess) continue;
+    element("label").textContent = guessLabel(savedGuess);
+    const chart = card.querySelector<SVGElement>("[data-vote-chart]")!;
+    chart.toggleAttribute("hidden", !totals);
+    element("tallies").hidden = !totals;
+    element("chart-note").textContent = layout
+      ? `Every dot is ${guessCount(layout.dotValue)}, placed on the month people picked.`
+      : voteLoad === "failed" ? "Guesses can’t load right now." : "Loading guesses…";
+    if (layout) {
+      drawVoteChart(chart, layout, shares);
+      card.querySelectorAll("[data-vote-share]").forEach((share, i) => { share.textContent = shares[i]; });
+    }
+  }
+}
+
+async function loadVoteTotals(): Promise<void> {
+  voteLoad = "loading";
+  try {
+    const response = await fetch("/api/votes");
+    if (!response.ok) throw new Error();
+    // A POST response is fresher than a GET that was already in flight.
+    const totals = await response.json() as Totals;
+    voteTotals ??= totals;
+    voteLoad = "idle";
+  } catch {
+    voteLoad = "failed";
+  }
+  renderVote();
+}
+
+async function castVote(): Promise<void> {
+  const guess = draftGuess();
+  if (!guess || voteSaving) return;
+  voteSaving = true;
+  voteError = "";
+  renderVote();
+  const storage = voteStorage();
+  try {
+    const response = await fetch("/api/vote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ voter: voterId(storage), ...guess }),
+    });
+    if (response.status === 429) {
+      const { error } = await response.json();
+      if (typeof error === "string" && error) voteError = error;
+    }
+    if (!response.ok) throw new Error();
+    voteTotals = await response.json() as Totals;
+    savedGuess = guess;
+    writeGuess(storage, guess);
+    voteResults = true;
+  } catch {
+    voteError ||= "Couldn’t save your guess. Try again.";
+  } finally {
+    voteSaving = false;
+    renderVote();
+    if (voteOpen && voteResults) focusVisible("[data-vote-title]");
+  }
+}
+
+function closeVote(): void {
+  voteOpen = false;
+  render();
+  if (voteOrigin?.offsetParent) voteOrigin.focus();
+  else focusVisible('[data-action="vote-open"]');
+  voteOrigin = null;
+}
+
+function handleVote(action: string, control: HTMLElement): void {
+  if (voteCards.length === 0) return;
+  if (action === "vote-open") {
+    voteOrigin = control;
+    voteOpen = true;
+    savedGuess ??= readGuess(voteStorage());
+    if (savedGuess) {
+      voteChoice = savedGuess.choice;
+      voteYear = savedGuess.choice === "when" ? savedGuess.month.slice(0, 4) : undefined;
+      voteMonth = savedGuess.choice === "when" ? savedGuess.month.slice(5) : undefined;
+    }
+    voteResults = savedGuess !== null;
+    voteError = "";
+    if (voteLoad === "idle" && !voteTotals) void loadVoteTotals();
+    renderVote();
+    render();
+    phoneSheet.scrollTop = 0;
+    focusVisible("[data-vote-title]");
+  } else if (action === "vote-back") {
+    closeVote();
+  } else if (action === "vote-change") {
+    voteResults = false;
+    renderVote();
+    focusVisible('[data-vote-choice][aria-pressed="true"]');
+  } else if (action === "vote-pick" && !voteSaving) {
+    const { voteChoice: choice, voteYear: year, voteMonth: month } = control.dataset;
+    if (choice === "already" || choice === "never" || choice === "when") voteChoice = choice;
+    if (year) voteYear = year;
+    if (month) voteMonth = month;
+    voteError = "";
+    renderVote();
+  } else if (action === "vote-cast") {
+    void castVote();
+  }
+}
+
 function goToChapter(index: number, chapterStep = false): void {
   if (!STORY_ENABLED) return;
   const chapter = chapters[index];
   if (!chapter) return;
+  voteOpen = false;
   chapterIndex = index;
   storyReturn = index;
   storyListOpen = false;
@@ -869,6 +1062,7 @@ function goToChapter(index: number, chapterStep = false): void {
 
 // Leave Story for Explore on the same day, or the day reached by scrubbing.
 function leaveStory(date: string, soon = false): void {
+  voteOpen = false;
   chapterIndex = null;
   storyListOpen = false;
   itemId = null;
@@ -885,6 +1079,7 @@ function openStoryList(open: boolean): void {
 }
 
 function setItem(item: NewsItem): void {
+  voteOpen = false;
   const focused = fitPlayers || manual !== 1;
   const fallback = manual > 1 ? manual : 2;
   itemId = item.id;
@@ -919,6 +1114,7 @@ function snapToEdgeItem(date: string): boolean {
 // Opening a company temporarily frames it. Back or tapping it again restores the previous view.
 function chooseCompany(id: string): void {
   if (!companyById.has(id)) return;
+  voteOpen = false;
   if (companyId === id) {
     clearCompany();
     return;
@@ -953,6 +1149,7 @@ function step(direction: -1 | 1): void {
 }
 
 function moveTo(date: string): void {
+  voteOpen = false;
   day = date;
   // Dragging the slider frames nothing, so the view is the whole frame and the button keeps
   // the whole state until an item or a company is picked.
@@ -979,6 +1176,10 @@ document.addEventListener("click", (event) => {
   }
 
   const action = control.dataset.action;
+  if (action?.startsWith("vote-")) {
+    handleVote(action, control);
+    return;
+  }
   if (action === "timeline-zoom") {
     timelineZoomed = !timelineZoomed;
     updateTimeline(!desktopLayout.matches);
@@ -1027,8 +1228,9 @@ document.addEventListener("click", (event) => {
 
 // Escape closes the chapter list, as a dialog would.
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || !storyListOpen) return;
-  openStoryList(false);
+  if (event.key !== "Escape") return;
+  if (voteOpen) closeVote();
+  else if (storyListOpen) openStoryList(false);
 });
 
 // The slider's value is a place on the line from 0 to 10000, so a drag lands on the nearest day.
