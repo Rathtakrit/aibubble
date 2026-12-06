@@ -825,7 +825,7 @@ function writeAddressSoon(): void {
 
 // Only Compare's tab link can carry a saved address. Bubble tabs open chapter 1.
 const visitStorage = tabStorage();
-const compareLinks = document.querySelectorAll<HTMLAnchorElement>('.site-nav a[href="/compare/"], nav.mode-switch a[href="/compare/"]');
+const compareLinks = document.querySelectorAll<HTMLAnchorElement>('.site-nav a[href="/compare/"], .phone-pages a[href="/compare/"]');
 
 // The page's saved place, written only when it changes.
 let savedState = "";
@@ -1745,8 +1745,8 @@ document.fonts.ready.then(() => {
   fitDesktopStoryTitle();
 }, () => {});
 
-// Keep the phone's map square below the tabs and above the sheet, even when the tabs wrap
-// or the sheet changes height. Desktop has its own map.
+// Keep the phone's map square below the toolbar and above the sheet as the sheet changes height.
+// Desktop has its own map.
 const phoneMap = document.querySelector<HTMLElement>(".layout-phone")!;
 const mapBubble = phoneMap.querySelector<HTMLElement>(".map-bubble")!;
 const mapTop = phoneMap.querySelector<HTMLElement>(".map-top")!;
@@ -1756,7 +1756,7 @@ function sizeMapBubble(): void {
   if (desktopLayout.matches) return;
   const map = phoneMap.getBoundingClientRect();
   const top = mapTop.getBoundingClientRect().bottom - map.top;
-  // The story sheet and map both account for the actual tab row height, including wrapping.
+  // The story sheet and map both account for the toolbar height.
   mapSheet.style.setProperty("--map-top-bottom", `${top}px`);
   const bottom = mapSheet.getBoundingClientRect().top - map.top;
   const size = Math.max(0, Math.min(560, map.width - 24, bottom - top - 24));

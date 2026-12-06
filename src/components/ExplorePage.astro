@@ -30,7 +30,8 @@ import {
 import { chapterProblems, chapterSources, orderChapterFiles } from "../lib/story.ts";
 import type { Chapter } from "../lib/story.ts";
 import { voteMonths, voteYears } from "../lib/vote.ts";
-import { SITE_NAME } from "../lib/site.ts";
+import PhonePagePicker from "./PhonePagePicker.astro";
+import { pages, SITE_NAME } from "../lib/site.ts";
 
 type Props = { id: DatasetId };
 const { id } = Astro.props;
@@ -50,7 +51,7 @@ const STORY_ENABLED = true;
 const bubbleName = { ai: "AI bubble", dotcom: "Dot-com bubble", housing: "Housing bubble" }[id];
 // What the browser tab calls each set, and the line a search result or link preview shows. The
 // past sets' years are their meta.json first and last days.
-const pageName = { ai: "AI", dotcom: "Dot-com", housing: "Housing" }[id];
+const pageName = pages.find((page) => page.id === id)!.label;
 const descriptions = {
   ai: "How the AI money bubble formed, day by day: company values, who paid whom, and the news behind it.",
   dotcom: "The dot-com bubble, 1995 to 2002, day by day: company values, deals and the news behind them.",
@@ -149,22 +150,10 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
       <header class="site-header">
         <a class="wordmark" href="/">Bubble</a>
         <nav class="site-nav" aria-label="Sections">
-          <a
-            class:list={["nav-item", !isPast && "nav-current"]}
-            href="/"
-            aria-current={isPast ? undefined : "page"}>AI</a
-          >
-          <a
-            class:list={["nav-item", id === "dotcom" && "nav-current"]}
-            href="/past/dotcom/"
-            aria-current={id === "dotcom" ? "page" : undefined}>Dot-com</a
-          >
-          <a
-            class:list={["nav-item", id === "housing" && "nav-current"]}
-            href="/past/housing/"
-            aria-current={id === "housing" ? "page" : undefined}>Housing</a
-          >
-          <a class="nav-item" href="/compare/">Compare</a>
+          {pages.map((page) => (
+            <a class:list={["nav-item", page.id === id && "nav-current"]} href={page.href}
+              aria-current={page.id === id ? "page" : undefined}>{page.label}</a>
+          ))}
         </nav>
       </header>
 
@@ -545,24 +534,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
       <div class="map-chrome">
         <div class="map-top">
           <span class="wordmark-chip">Bubble</span>
-          <nav class="mode-switch" aria-label="Bubbles">
-            <a
-              class:list={["mode-button", !isPast && "nav-current"]}
-              href="/"
-              aria-current={isPast ? undefined : "page"}>AI</a
-            >
-            <a
-              class:list={["mode-button", id === "dotcom" && "nav-current"]}
-              href="/past/dotcom/"
-              aria-current={id === "dotcom" ? "page" : undefined}>Dot-com</a
-            >
-            <a
-              class:list={["mode-button", id === "housing" && "nav-current"]}
-              href="/past/housing/"
-              aria-current={id === "housing" ? "page" : undefined}>Housing</a
-            >
-            <a class="mode-button" href="/compare/">Compare</a>
-          </nav>
+          <PhonePagePicker current={id} />
         </div>
 
         <div class="map-side">

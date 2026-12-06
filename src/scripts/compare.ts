@@ -39,7 +39,7 @@ if (root) {
   // Restore both picks and the measure from this tab; otherwise use the defaults.
   const visitStorage = tabStorage();
   // A tab with an explicit query or fragment keeps its destination.
-  const visitLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>(".site-nav a[href], .mode-switch a[href]"))
+  const visitLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>(".site-nav a[href], .phone-pages a[href]"))
     .filter((link) => link.search === "" && link.hash === "");
   restoreTabLinks(visitLinks, visitStorage);
   const savedCompare = readVisit(window.location.pathname, visitStorage)?.compare;

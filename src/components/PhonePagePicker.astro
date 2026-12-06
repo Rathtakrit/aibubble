@@ -1,0 +1,61 @@
+---
+import { pages } from "../lib/site.ts";
+import type { PageId } from "../lib/site.ts";
+import "../styles/phone-page-picker.css";
+
+type Props = { current: PageId };
+const { current } = Astro.props;
+const active = pages.find((page) => page.id === current)!;
+---
+<div class="phone-page-picker">
+  <button type="button" class="page-pill" aria-expanded="false" aria-controls="phone-pages">
+    {active.label}
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"></path></svg>
+  </button>
+  <div class="page-picker-dim" aria-hidden="true" hidden></div>
+  <nav class="phone-pages" id="phone-pages" aria-label="Bubbles" hidden>
+    {pages.map(({ id, label, href, sub }) => (
+      <a href={href} aria-current={id === current ? "page" : undefined} aria-describedby={`phone-page-${id}-sub`}>
+        <span class="phone-page-copy">
+          <span class="phone-page-label">{label}</span>
+          <span class="phone-page-sub" id={`phone-page-${id}-sub`} aria-hidden="true">{sub}</span>
+        </span>
+        {id === current && (
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2"></path></svg>
+        )}
+      </a>
+    ))}
+  </nav>
+</div>
+
+<script>
+  const picker = document.querySelector<HTMLElement>(".phone-page-picker")!;
+  const pill = picker.querySelector<HTMLButtonElement>(".page-pill")!;
+  const panel = picker.querySelector<HTMLElement>(".phone-pages")!;
+  const dim = picker.querySelector<HTMLElement>(".page-picker-dim")!;
+  const current = panel.querySelector<HTMLAnchorElement>('[aria-current="page"]')!;
+
+  function setOpen(open: boolean, returnFocus = false): void {
+    pill.setAttribute("aria-expanded", String(open));
+    panel.hidden = dim.hidden = !open;
+    if (open) current.focus({ preventScroll: true });
+    else if (returnFocus) pill.focus({ preventScroll: true });
+  }
+
+  pill.addEventListener("click", () => setOpen(panel.hasAttribute("hidden"), true));
+  dim.addEventListener("click", () => setOpen(false, true));
+  panel.addEventListener("click", (event) => {
+    if ((event.target as Element).closest("a")) setOpen(false, true);
+  });
+  picker.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || panel.hidden) return;
+    event.stopPropagation();
+    event.preventDefault();
+    setOpen(false, true);
+  });
+  picker.addEventListener("focusout", (event) => {
+    // Tapping the dim layer can clear focus before its click event fires.
+    if (event.relatedTarget instanceof Node && !picker.contains(event.relatedTarget)) setOpen(false);
+  });
+  window.matchMedia("(width < 900px)").addEventListener("change", () => setOpen(false));
+</script>

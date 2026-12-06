@@ -976,37 +976,6 @@ body[data-mode="story"] .story-dot {
   color: var(--accent);
 }
 
-/* The phone's bubble tabs keep the pill treatment in the map toolbar. */
-.mode-switch {
-  display: flex;
-  margin-inline-start: auto;
-  border: 1px solid var(--ink);
-  border-radius: 999px;
-  background: var(--paper);
-}
-
-.mode-button {
-  min-width: 44px;
-  box-sizing: border-box;
-  padding-inline: 5px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  height: 44px;
-  border-radius: 999px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.mode-switch .nav-current {
-  background: var(--ink);
-  color: var(--paper);
-  text-decoration: none;
-}
-
 /* The money key has no room left in Story; Explore keeps it. */
 body[data-mode="story"] .phone-legend {
   display: none;

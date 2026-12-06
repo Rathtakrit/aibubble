@@ -94,11 +94,14 @@ test('AI opens the story with bubble tabs but no separate Story tab or Mode swit
   await expectChapter(page, 1);
   await expect(page.locator('.site-nav').getByRole('link', { name: 'Story', exact: true, includeHidden: true })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Mode', exact: true, includeHidden: true })).toHaveCount(0);
-  const tabs = page.locator(isMobile ? '.map-top .mode-switch' : '.site-nav');
-  await expect(tabs.getByRole('link', { name: 'AI', exact: true })).toHaveAttribute('aria-current', 'page');
   if (isMobile) {
-    await expect(tabs.getByRole('link')).toHaveText(['AI', 'Dot-com', 'Housing', 'Compare']);
-    await expect(page.locator('.sheet .mode-switch')).toHaveCount(0);
+    await page.locator('.map-top .page-pill').tap();
+    const tabs = page.locator('.map-top .phone-pages');
+    await expect(tabs.getByRole('link', { name: 'AI', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(tabs.locator('.phone-page-label')).toHaveText(['AI', 'Dot-com', 'Housing', 'Compare']);
+    await expect(page.locator('.sheet .phone-page-picker')).toHaveCount(0);
+  } else {
+    await expect(page.locator('.site-nav').getByRole('link', { name: 'AI', exact: true })).toHaveAttribute('aria-current', 'page');
   }
 });
 
@@ -641,7 +644,7 @@ test('linked chapter lights its eligible money lines only', async ({ page }) => 
   expect(await arrows.count()).toBeGreaterThan(keys.size);
 });
 
-test('Explore opens on the chapter day or on an explicit date, and bubble tabs reopen chapter 1', async ({ page }) => {
+test('Explore opens on the chapter day or on an explicit date, and bubble tabs reopen chapter 1', async ({ page, isMobile }) => {
   const errors = recordErrors(page);
   const chapter = chapters[Math.min(2, chapters.length - 1)];
   await page.goto(`/?chapter=${chapter.number}`);
@@ -652,18 +655,22 @@ test('Explore opens on the chapter day or on an explicit date, and bubble tabs r
 
   await page.goto(`/?date=${exploreDate}`);
   await expectExplore(page, exploreDate);
-  await page.getByRole('link', { name: 'Dot-com', exact: true }).click();
+  const choosePage = async (name: string) => {
+    if (isMobile) await page.locator('.map-top .page-pill').tap();
+    await page.getByRole('link', { name, exact: true }).click();
+  };
+  await choosePage('Dot-com');
   await expectChapter(page, 1, sets[1].chapters);
-  await page.getByRole('link', { name: 'AI', exact: true }).click();
+  await choosePage('AI');
   await expectChapter(page, 1);
 
   for (const set of sets.slice(1)) {
     // Leave each past bubble with a saved Explore address, then use tabs to revisit it.
     await page.goto(`${set.path}?date=${set.exploreDate}`);
     await expectExplore(page, set.exploreDate);
-    await page.getByRole('link', { name: 'AI', exact: true }).click();
+    await choosePage('AI');
     await expectChapter(page, 1);
-    await page.getByRole('link', { name: set.name, exact: true }).click();
+    await choosePage(set.name);
     await expectChapter(page, 1, set.chapters);
   }
 

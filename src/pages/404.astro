@@ -3,7 +3,7 @@ import "@fontsource/instrument-serif/400.css";
 import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
-import { SITE_NAME } from "../lib/site.ts";
+import { pages, SITE_NAME } from "../lib/site.ts";
 const pageTitle = `Page not found | ${SITE_NAME}`;
 ---
 
@@ -19,10 +19,7 @@ const pageTitle = `Page not found | ${SITE_NAME}`;
       <header class="site-header">
         <a class="wordmark" href="/">Bubble</a>
         <nav class="site-nav mode-switch" aria-label="Sections">
-          <a class="nav-item mode-button" href="/">AI</a>
-          <a class="nav-item mode-button" href="/past/dotcom/">Dot-com</a>
-          <a class="nav-item mode-button" href="/past/housing/">Housing</a>
-          <a class="nav-item mode-button" href="/compare/">Compare</a>
+          {pages.map(({ label, href }) => <a class="nav-item mode-button" href={href}>{label}</a>)}
         </nav>
       </header>
       <main>
