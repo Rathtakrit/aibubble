@@ -915,7 +915,6 @@ export function renderBubble(
   svg.setAttribute("viewBox", "0 0 100 100");
   svg.setAttribute("role", "img");
   const bubbles = bubblesForDate(date);
-  const arrows = arrowsForDate(date);
   svg.setAttribute("aria-label", ariaLabel(date, bubbles));
 
   const wanted = new Set(options.players ?? []);
@@ -1023,7 +1022,7 @@ export function renderBubble(
   drawing.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   updateBubbles(drawing, bubbleLayer, bubbles);
-  updateArrows(drawing, arrowLayer, arrows, options.strongArrows);
+  updateArrows(drawing, arrowLayer, arrowsForDate(date, bubbles), options.strongArrows);
   glide(drawing);
 
 }

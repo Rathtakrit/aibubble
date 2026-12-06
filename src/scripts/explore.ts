@@ -16,8 +16,8 @@ import {
   valuePointOn,
 } from "../lib/data.ts";
 import type { Company, NewsItem } from "../lib/data.ts";
-import { arrowsForDate, bubblesForDate, defaultDate, formatValue, installLayouts, totalForDate } from "../lib/layout.ts";
-import type { DayLayouts } from "../lib/layout.ts";
+import { bubblesForDate, defaultDate, formatValue, installLayouts, totalForDate } from "../lib/layout.ts";
+import type { Bubble, DayLayouts } from "../lib/layout.ts";
 import workerUrl from "./layout.worker.ts?worker&url";
 import { layoutCacheKey, layoutStore, loadLayouts } from "./layout-cache.ts";
 import { bubbleAtPoint, renderBubble, stopBubble } from "../lib/bubble.ts";
@@ -57,6 +57,7 @@ const requested = document.body.dataset.dataset;
 useDataset(requested === "dotcom" || requested === "housing" ? requested : "ai");
 const isPast = datasetId !== "ai";
 const peak = burst ? peakDay(FIRST_DAY, burst.date, totalForDate) : undefined;
+let peakBubbles: Bubble[] | undefined;
 let layoutsReady = false;
 function computeLayouts(): Promise<DayLayouts> {
   return new Promise((resolve, reject) => {
@@ -76,6 +77,7 @@ function computeLayouts(): Promise<DayLayouts> {
 async function prepareLayouts(): Promise<void> {
   const install = (layouts: DayLayouts) => {
     installLayouts(datasetId, layouts);
+    peakBubbles = peak ? bubblesForDate(peak.date) : undefined;
     layoutsReady = true;
     render();
   };
@@ -442,10 +444,15 @@ function ariaFor(itemTitle: string, date: string): string {
 
 // The companies on the company's money lines that day: the ones the camera frames with it.
 function partnersOf(id: string, date: string): string[] {
+  const clamped = date < FIRST_DAY ? FIRST_DAY : date > LAST_DAY ? LAST_DAY : date;
+  const shown = layoutsReady ? new Set(bubblesForDate(clamped).map((bubble) => bubble.id)) : null;
+  const visible = (company: string) => (shown ? shown.has(company) : isCompanyShown(company, clamped));
+  if (!visible(id)) return [];
   const out: string[] = [];
-  for (const arrow of arrowsForDate(date)) {
-    const other = arrow.from === id ? arrow.to : arrow.to === id ? arrow.from : null;
-    if (other === null || out.includes(other)) continue;
+  for (const deal of deals) {
+    if (deal.date > clamped) continue;
+    const other = deal.from === id ? deal.to : deal.to === id ? deal.from : null;
+    if (other === null || !visible(other) || out.includes(other)) continue;
     out.push(other);
   }
   return out;
@@ -481,8 +488,7 @@ function resetZoom(focus = false): void {
 }
 
 function cameraView(scale: number, players = fitPlayers ? playersNow() : []): CameraView {
-  return dayView(bubblesForDate(day), players, scale, day, burst?.date,
-    peak ? bubblesForDate(peak.date) : undefined);
+  return dayView(bubblesForDate(day), players, scale, day, burst?.date, peakBubbles);
 }
 
 // The company's news rows, newest first, are rebuilt only when the company or the day changes,
@@ -762,8 +768,9 @@ function drawBubble(immediate: boolean): void {
   }
 
   if (!layoutsReady) return;
-  const players = fitPlayers ? playersNow() : [];
   const chapter = chapterIndex === null ? undefined : chapters[chapterIndex];
+  const nowPlayers = fitPlayers || chapter ? playersNow() : [];
+  const players = fitPlayers ? nowPlayers : [];
   // A link the set's data does not have yet is skipped. With no links left the player rule
   // stays; otherwise the links replace it, even if none of them has happened by the chapter's day.
   const links = chapter ? chapter.links.flatMap((id) => dealById.get(id) ?? []) : [];
@@ -774,7 +781,7 @@ function drawBubble(immediate: boolean): void {
   const svg = activeSvg();
   svg.dataset.zoomed = String(zoomedIn);
   renderBubble(svg, day, {
-    players: chapter ? playersNow() : players,
+    players: chapter ? nowPlayers : players,
     cameraPlayers: players,
     focus: companyId ?? undefined,
     strongArrows,
@@ -1421,16 +1428,18 @@ for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
   };
   const zoom = (factor: number, from = centre, to = from): void => {
     if (!layoutsReady) return;
-    const view = cameraView(manual);
-    const whole = cameraView(1, []);
+    const bubbles = bubblesForDate(day);
+    const players = fitPlayers ? playersNow() : [];
+    const view = dayView(bubbles, players, manual, day, burst?.date, peakBubbles);
+    const whole = dayView(bubbles, [], 1, day, burst?.date, peakBubbles);
     const shown = panView(view, clampPan(view, pan));
     const next = zoomBy(shown, factor, from, to, whole.z);
     if (next.z === whole.z) {
       resetZoom();
     } else {
       // The manual factor multiplies the current automatic fit, not the previous zoom.
-      manual = next.z / cameraView(1).z;
-      const base = cameraView(manual);
+      manual = next.z / dayView(bubbles, players, 1, day, burst?.date, peakBubbles).z;
+      const base = dayView(bubbles, players, manual, day, burst?.date, peakBubbles);
       pan = clampPan(base, { dx: next.cx - base.cx, dy: next.cy - base.cy });
     }
     drawBubble(true);

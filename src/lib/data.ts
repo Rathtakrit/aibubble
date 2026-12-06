@@ -206,48 +206,79 @@ export function pillLabel(kind: string): string {
   return kinds.find((one) => one.id === kind)?.label ?? kind;
 }
 
-function daysBetween(from: string, to: string): number {
-  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
+function utcDay(date: string): number {
+  return Date.UTC(
+    Number(date.slice(0, 4)),
+    Number(date.slice(5, 7)) - 1,
+    Number(date.slice(8, 10)),
+  ) / DAY_MS;
+}
+
+type IndexedPoint = { date: string; day: number; value: number; point: ValuePoint };
+const valueIndexCache = new WeakMap<ValuePoint[], Map<string, IndexedPoint[]>>();
+
+function companyPoints(points: ValuePoint[], companyId: string): IndexedPoint[] | undefined {
+  let index = valueIndexCache.get(points);
+  if (!index) {
+    index = new Map();
+    for (const point of points) {
+      const entry: IndexedPoint = {
+        date: point.date,
+        day: utcDay(point.date),
+        value: point.value_usd_bn,
+        point,
+      };
+      const list = index.get(point.company);
+      if (list) list.push(entry);
+      else index.set(point.company, [entry]);
+    }
+    for (const list of index.values()) {
+      list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    }
+    valueIndexCache.set(points, index);
+  }
+  return index.get(companyId);
 }
 
 // The company's value on that day: a straight line between its neighbouring points,
 // flat before the first point and after the last. Null if it has no points.
 export function valueOn(points: ValuePoint[], companyId: string, date: string): number | null {
-  const own = points
-    .filter((point) => point.company === companyId)
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  if (own.length === 0) return null;
-  if (date <= own[0].date) return own[0].value_usd_bn;
+  const own = companyPoints(points, companyId);
+  if (!own || own.length === 0) return null;
+  if (date <= own[0].date) return own[0].value;
 
   const last = own[own.length - 1];
-  if (date >= last.date) return last.value_usd_bn;
+  if (date >= last.date) return last.value;
 
-  for (let index = 1; index < own.length; index += 1) {
-    const before = own[index - 1];
-    const after = own[index];
-    if (date > after.date) continue;
-    const span = daysBetween(before.date, after.date);
-    if (span === 0) return after.value_usd_bn;
-    const walked = daysBetween(before.date, date);
-    return before.value_usd_bn + ((after.value_usd_bn - before.value_usd_bn) * walked) / span;
+  let low = 1;
+  let high = own.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (own[mid].date < date) low = mid + 1;
+    else high = mid;
   }
-
-  return last.value_usd_bn;
+  const before = own[low - 1];
+  const after = own[low];
+  const span = after.day - before.day;
+  if (span === 0) return after.value;
+  return before.value + ((after.value - before.value) * (utcDay(date) - before.day)) / span;
 }
 
 // The sourced point behind the value shown on that day: the company's latest point on or
 // before the day, or its first point when the day is earlier than all of them. Null with no
 // points.
 export function valuePointOn(points: ValuePoint[], companyId: string, date: string): ValuePoint | null {
-  let first: ValuePoint | null = null;
-  let latest: ValuePoint | null = null;
-  for (const point of points) {
-    if (point.company !== companyId) continue;
-    if (first === null || point.date < first.date) first = point;
-    if (point.date > date) continue;
-    if (latest === null || point.date > latest.date) latest = point;
+  const own = companyPoints(points, companyId);
+  if (!own || own.length === 0) return null;
+  if (date < own[0].date) return own[0].point;
+  let low = 0;
+  let high = own.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (own[mid].date <= date) low = mid;
+    else high = mid - 1;
   }
-  return latest ?? first;
+  return own[low].point;
 }
 
 // A company is shown from its first_mention to its ended day, both included.

@@ -75,8 +75,8 @@ export type PeakDay = { date: string; total: number };
 // Scan calendar days, including the burst day. Ties keep the first peak day.
 export function peakDay(first: string, burstDate: string, totalAt: (date: string) => number): PeakDay {
   let peak = { date: first, total: totalAt(first) };
-  for (let time = Date.parse(`${first}T00:00:00Z`) + 86_400_000;
-    time <= Date.parse(`${burstDate}T00:00:00Z`); time += 86_400_000) {
+  const end = Date.parse(`${burstDate}T00:00:00Z`);
+  for (let time = Date.parse(`${first}T00:00:00Z`) + 86_400_000; time <= end; time += 86_400_000) {
     const date = new Date(time).toISOString().slice(0, 10);
     const total = totalAt(date);
     if (total > peak.total) peak = { date, total };

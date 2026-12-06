@@ -130,11 +130,6 @@ function hashAngle(id: string): number {
 
 const DAY_MS = 86_400_000;
 
-// One key per unordered pair of companies, for the pair's gap and its deal.
-function pairKey(a: string, b: string): string {
-  return a < b ? `${a}|${b}` : `${b}|${a}`;
-}
-
 function midnight(date: string): number {
   return Date.parse(`${date}T00:00:00Z`);
 }
@@ -159,86 +154,60 @@ function lastDayOf(companies: Company[], values: ValuePoint[], deals: Deal[]): s
 
 type SimNode = SimulationNodeDatum & {
   id: string;
+  slot: number;
   r0: number;
   x: number;
   y: number;
   vx: number;
   vy: number;
-  // The companies this one has a deal with on the day being laid out.
-  partners: Set<SimNode>;
 };
 type SimLink = { source: SimNode; target: SimNode };
 
-// The forces, as d3-force force functions. At about 20 nodes a plain pair loop beats
-// d3-force's own quadtree forces by a wide margin, which is what keeps four years of
-// daily layouts well under half a second. Settings are the fixed ones: collision radius
-// r0 + gap at strength 1 for 1 iteration, centre pull 0.05, partner links at 0.02 with
-// distance the two radii + gap.
-
 // Circles may not overlap: each pair that sits too close is pushed apart in proportion
 // to the overlap, the heavier circle moving less. Like d3-force's collide, this ignores
-// alpha so it fully corrects what it finds. The first pass checks every pair and lists the
-// pairs that were too close; the extra iterations re-check only those, because on a
-// settled day nearly every other pair already has room.
+// alpha so it fully corrects what it finds.
 function collideForce(
-  gapOf: (a: SimNode, b: SimNode) => number,
+  gaps: Float64Array,
+  stride: number,
   strength: number,
-  iterations: number,
 ): Force<SimNode, SimLink> {
   let nodes: SimNode[] = [];
   let random: () => number = mulberry32(1);
-  // Pairs too close in the first pass, as flat (i, j) index pairs.
-  let candidates = new Int32Array(0);
-  let candidateCount = 0;
-
-  // Pushes one pair apart when it overlaps; true when it did.
-  const separate = (a: SimNode, b: SimNode): boolean => {
-    const radius = a.r0 + b.r0 + gapOf(a, b);
-    const ax = a.x + a.vx;
-    const ay = a.y + a.vy;
-    let dx = b.x + b.vx - ax;
-    let dy = b.y + b.vy - ay;
-    let length2 = dx * dx + dy * dy;
-    if (length2 >= radius * radius) return false;
-    if (dx === 0) {
-      dx = (random() - 0.5) * 1e-6;
-      length2 += dx * dx;
-    }
-    if (dy === 0) {
-      dy = (random() - 0.5) * 1e-6;
-      length2 += dy * dy;
-    }
-    const length = Math.sqrt(length2);
-    const push = ((radius - length) / length) * strength;
-    const wa = (b.r0 * b.r0) / (a.r0 * a.r0 + b.r0 * b.r0);
-    // dx, dy point from a toward b: a moves away from b, b away from a.
-    a.vx -= dx * push * wa;
-    a.vy -= dy * push * wa;
-    b.vx += dx * push * (1 - wa);
-    b.vy += dy * push * (1 - wa);
-    return true;
-  };
 
   const force = (): void => {
     const count = nodes.length;
-    for (let round = 0; round < iterations; round += 1) {
-      if (round > 0) {
-        for (let k = 0; k < candidateCount; k += 2) {
-          separate(nodes[candidates[k]], nodes[candidates[k + 1]]);
+    for (let i = 0; i < count; i += 1) {
+      const a = nodes[i];
+      const ar = a.r0;
+      const ar2 = ar * ar;
+      const aRow = a.slot * stride;
+      let ax = a.x + a.vx;
+      let ay = a.y + a.vy;
+      for (let j = i + 1; j < count; j += 1) {
+        const b = nodes[j];
+        const radius = ar + b.r0 + gaps[aRow + b.slot];
+        let dx = b.x + b.vx - ax;
+        let dy = b.y + b.vy - ay;
+        let length2 = dx * dx + dy * dy;
+        if (length2 >= radius * radius) continue;
+        if (dx === 0) {
+          dx = (random() - 0.5) * 1e-6;
+          length2 += dx * dx;
         }
-        continue;
-      }
-      if (candidates.length < count * (count - 1)) {
-        candidates = new Int32Array(count * (count - 1));
-      }
-      candidateCount = 0;
-      for (let i = 0; i < count; i += 1) {
-        for (let j = i + 1; j < count; j += 1) {
-          if (!separate(nodes[i], nodes[j])) continue;
-          candidates[candidateCount] = i;
-          candidates[candidateCount + 1] = j;
-          candidateCount += 2;
+        if (dy === 0) {
+          dy = (random() - 0.5) * 1e-6;
+          length2 += dy * dy;
         }
+        const length = Math.sqrt(length2);
+        const push = ((radius - length) / length) * strength;
+        const br2 = b.r0 * b.r0;
+        const wa = br2 / (ar2 + br2);
+        a.vx -= dx * push * wa;
+        a.vy -= dy * push * wa;
+        ax = a.x + a.vx;
+        ay = a.y + a.vy;
+        b.vx += dx * push * (1 - wa);
+        b.vy += dy * push * (1 - wa);
       }
     }
   };
@@ -301,18 +270,31 @@ function linkForce(links: SimLink[], gap: number, strength: number): Force<SimNo
 // The tour of pairs is in array order and a pair with coincident centres is separated along an
 // angle hashed from the two ids, so the same input always gives the same places; the pushed
 // positions carry into the next day, so nothing jumps.
-function relaxOverlaps(nodes: SimNode[], gapOf: (a: SimNode, b: SimNode) => number): void {
+function relaxOverlaps(
+  nodes: SimNode[],
+  gaps: Float64Array,
+  stride: number,
+): void {
+  const count = nodes.length;
   for (let pass = 0; pass < RELAX_PASSES; pass += 1) {
     let pushed = false;
-    for (let i = 0; i < nodes.length; i += 1) {
+    for (let i = 0; i < count; i += 1) {
       const a = nodes[i];
-      for (let j = i + 1; j < nodes.length; j += 1) {
+      const aRow = a.slot * stride;
+      const ar = a.r0;
+      let ax = a.x;
+      let ay = a.y;
+      for (let j = i + 1; j < count; j += 1) {
         const b = nodes[j];
-        const gap = gapOf(a, b);
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const distance = Math.sqrt(dx * dx + dy * dy);
-        const overlap = a.r0 + b.r0 - distance;
+        const gap = gaps[aRow + b.slot];
+        const dx = b.x - ax;
+        const dy = b.y - ay;
+        const sumR = ar + b.r0;
+        const skipDist = sumR + gap - RELAX_EPSILON + 1e-9;
+        const dist2 = dx * dx + dy * dy;
+        if (skipDist > 0 && dist2 >= skipDist * skipDist) continue;
+        const distance = Math.sqrt(dist2);
+        const overlap = sumR - distance;
         if (overlap <= -gap + RELAX_EPSILON) continue;
         let ux: number;
         let uy: number;
@@ -327,6 +309,8 @@ function relaxOverlaps(nodes: SimNode[], gapOf: (a: SimNode, b: SimNode) => numb
         const push = (overlap + gap) / 2;
         a.x -= ux * push;
         a.y -= uy * push;
+        ax = a.x;
+        ay = a.y;
         b.x += ux * push;
         b.y += uy * push;
         pushed = true;
@@ -722,8 +706,9 @@ export function dayLayouts(
   values: ValuePoint[],
   deals: Deal[],
   lastDay: string = lastDayOf(companies, values, deals),
+  firstDay: string = FIRST_DAY,
 ): DayLayouts {
-  const first = FIRST_DAY;
+  const first = firstDay;
   const last = lastDay < first ? first : lastDay;
   const random = mulberry32(0xa1b0b1e);
   const dates = eachDay(first, last);
@@ -736,8 +721,10 @@ export function dayLayouts(
     if (own) own.push(point);
     else ownPoints.set(point.company, [point]);
   }
+  const slotById = new Map<string, number>();
   const daily = new Map<string, (number | null)[]>();
-  for (const company of companies) {
+  for (const [slot, company] of companies.entries()) {
+    slotById.set(company.id, slot);
     const own = ownPoints.get(company.id) ?? [];
     daily.set(company.id, interpolate(own, dayNumbers));
   }
@@ -749,31 +736,40 @@ export function dayLayouts(
   for (const point of values) if (point.value_usd_bn > biggest) biggest = point.value_usd_bn;
   const edgeGap = EDGE_GAP * Math.sqrt(biggest || 1);
   const dealGap = DEAL_GAP * Math.sqrt(biggest || 1);
-  // The pairs that have a deal on the day being laid out. By id, for a newcomer looking for its
-  // spot; by node, for the forces, which run over every pair on every tick and so must not build
-  // a string key per check.
-  const dealPairsToday = new Set<string>();
-  const gapById = (a: string, b: string): number =>
-    dealPairsToday.has(pairKey(a, b)) ? dealGap : edgeGap;
-  const gapOf = (a: SimNode, b: SimNode): number =>
-    a.partners.has(b) ? dealGap : edgeGap;
+
+  const stride = Math.max(1, companies.length);
+  const gaps = new Float64Array(stride * stride);
+  gaps.fill(edgeGap);
+  const gapById = (a: string, b: string): number => {
+    const sa = slotById.get(a);
+    const sb = slotById.get(b);
+    return sa !== undefined && sb !== undefined ? gaps[sa * stride + sb] : edgeGap;
+  };
 
   // The earliest day each pair of companies has a deal, for the weak links between partners.
-  const pairDeals: { a: string; b: string; date: string }[] = [];
+  const pairDeals: { a: string; b: string; sa: number; sb: number; date: string }[] = [];
   const seenPair = new Map<string, number>();
   for (const deal of deals) {
-    const key = pairKey(deal.from, deal.to);
+    const a = deal.from < deal.to ? deal.from : deal.to;
+    const b = deal.from < deal.to ? deal.to : deal.from;
+    const key = `${a}|${b}`;
     const at = seenPair.get(key);
     if (at === undefined) {
+      const sa = slotById.get(a);
+      const sb = slotById.get(b);
+      if (sa === undefined || sb === undefined) continue;
       seenPair.set(key, pairDeals.length);
-      pairDeals.push({ a: deal.from < deal.to ? deal.from : deal.to, b: deal.from < deal.to ? deal.to : deal.from, date: deal.date });
+      pairDeals.push({ a, b, sa, sb, date: deal.date });
     } else if (deal.date < pairDeals[at].date) {
       pairDeals[at].date = deal.date;
     }
   }
+  const dealsByDate = [...pairDeals].sort((left, right) =>
+    left.date < right.date ? -1 : left.date > right.date ? 1 : 0);
+  let nextDeal = 0;
 
   // One simulation and one set of forces, reused every day: the node and link arrays are
-  // mutated in place, so the layout runs in well under half a second for 4 years.
+  // mutated in place, so the layout runs cleanly across thousands of days.
   const nodes: SimNode[] = [];
   const byId = new Map<string, SimNode>();
   const links: SimLink[] = [];
@@ -781,17 +777,20 @@ export function dayLayouts(
   let simulation: Simulation<SimNode, undefined> | null = null;
 
   for (const [dayNumber, date] of dates.entries()) {
+    let topologyChanged = false;
+    while (nextDeal < dealsByDate.length && dealsByDate[nextDeal].date <= date) {
+      const pair = dealsByDate[nextDeal];
+      gaps[pair.sa * stride + pair.sb] = dealGap;
+      gaps[pair.sb * stride + pair.sa] = dealGap;
+      nextDeal += 1;
+      topologyChanged = true;
+    }
+
     const today = new Map<string, number>();
     for (const company of companies) {
       if (!isShown(company, date)) continue;
       const value = daily.get(company.id)![dayNumber];
       if (value !== null) today.set(company.id, value);
-    }
-
-    // The pairs with a deal today, before a newcomer looks for a spot beside its partner.
-    dealPairsToday.clear();
-    for (const pair of pairDeals) {
-      if (pair.date <= date) dealPairsToday.add(pairKey(pair.a, pair.b));
     }
 
     // A company that leaves is dropped; the rest keep their places with today's radius.
@@ -801,6 +800,7 @@ export function dayLayouts(
       const value = today.get(node.id);
       if (value === undefined) {
         byId.delete(node.id);
+        topologyChanged = true;
         continue;
       }
       node.r0 = Math.sqrt(value);
@@ -822,33 +822,33 @@ export function dayLayouts(
           : entrySpot(company.id, r0, date, nodes, byId, deals, gapById);
       const node: SimNode = {
         id: company.id,
+        slot: slotById.get(company.id)!,
         r0,
         x: spot.x,
         y: spot.y,
         vx: 0,
         vy: 0,
-        partners: new Set(),
       };
       nodes.push(node);
       byId.set(company.id, node);
+      topologyChanged = true;
     }
 
-    links.length = 0;
-    for (const node of nodes) node.partners.clear();
-    for (const pair of pairDeals) {
-      if (pair.date > date) continue;
-      const source = byId.get(pair.a);
-      const target = byId.get(pair.b);
-      if (!source || !target) continue;
-      source.partners.add(target);
-      target.partners.add(source);
-      links.push({ source, target });
+    if (topologyChanged) {
+      links.length = 0;
+      for (const pair of pairDeals) {
+        if (pair.date > date) continue;
+        const source = byId.get(pair.a);
+        const target = byId.get(pair.b);
+        if (!source || !target) continue;
+        links.push({ source, target });
+      }
     }
 
     if (simulation === null) {
       simulation = forceSimulation(nodes)
         .randomSource(random)
-        .force("collide", collideForce(gapOf, 1, 1))
+        .force("collide", collideForce(gaps, stride, 1))
         .force("pull", centrePull(CENTRE_PULL))
         .force("link", linkForce(links, dealGap, LINK_PULL))
         .stop();
@@ -862,7 +862,7 @@ export function dayLayouts(
     }
     // Forces alone can leave a small circle a little inside two big ones; the push-apart pass
     // leaves every pair the full gap apart before the day is recorded.
-    relaxOverlaps(nodes, gapOf);
+    relaxOverlaps(nodes, gaps, stride);
 
     days.set(
       date,
@@ -972,6 +972,8 @@ export function straightDistance(from: Placed, to: Placed): number {
   return Math.hypot(curve.x2 - curve.x1, curve.y2 - curve.y1);
 }
 
+const FRAME_R2 = FRAME.radius * FRAME.radius;
+
 // The length along one quadratic curve, from short steps along it.
 function curveLength(curve: Curve): number {
   let length = 0;
@@ -982,12 +984,16 @@ function curveLength(curve: Curve): number {
     const u = 1 - t;
     const nextX = u * u * curve.x1 + 2 * u * t * curve.cx + t * t * curve.x2;
     const nextY = u * u * curve.y1 + 2 * u * t * curve.cy + t * t * curve.y2;
-    length += Math.hypot(nextX - x, nextY - y);
+    const dx = nextX - x;
+    const dy = nextY - y;
+    length += Math.sqrt(dx * dx + dy * dy);
     x = nextX;
     y = nextY;
   }
   return length;
 }
+
+type Blocker = { x: number; y: number; r2: number };
 
 // How many of the points along one candidate line are inside another bubble (plus the small
 // margin) or outside the frame circle: what a line has to go round. Counting stops at `stopAt`,
@@ -995,21 +1001,27 @@ function curveLength(curve: Curve): number {
 function blockCount(
   from: Placed,
   to: Placed,
-  others: Placed[],
+  blockers: Blocker[],
   bend: number,
   side: 1 | -1,
   stopAt: number,
 ): number {
   const curve = arrowCurve(from, to, bend, side);
+  const inv = 1 / (BEND_SAMPLES + 1);
   let count = 0;
   for (let sample = 1; sample <= BEND_SAMPLES; sample += 1) {
-    const t = sample / (BEND_SAMPLES + 1);
+    const t = sample * inv;
     const u = 1 - t;
     const x = u * u * curve.x1 + 2 * u * t * curve.cx + t * t * curve.x2;
     const y = u * u * curve.y1 + 2 * u * t * curve.cy + t * t * curve.y2;
-    if (Math.hypot(x - FRAME.cx, y - FRAME.cy) > FRAME.radius) count += 1;
-    for (const bubble of others) {
-      if (Math.hypot(x - bubble.x, y - bubble.y) < bubble.r + LINE_MARGIN) {
+    const fx = x - FRAME.cx;
+    const fy = y - FRAME.cy;
+    if (fx * fx + fy * fy > FRAME_R2) count += 1;
+    for (let index = 0; index < blockers.length; index += 1) {
+      const b = blockers[index];
+      const bx = x - b.x;
+      const by = y - b.y;
+      if (bx * bx + by * by < b.r2) {
         count += 1;
         break;
       }
@@ -1032,22 +1044,26 @@ export function arrowPath(
 ): { side: 1 | -1; bend: number } {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
-  const distance = Math.hypot(dx, dy) || 1e-9;
+  const distance = Math.sqrt(dx * dx + dy * dy) || 1e-9;
   // The control point farther from the frame centre faces away from it.
   const mx = (from.x + to.x) / 2 - FRAME.cx;
   const my = (from.y + to.y) / 2 - FRAME.cy;
   const away: 1 | -1 = (-dy / distance) * mx + (dx / distance) * my >= 0 ? 1 : -1;
   const sides: (1 | -1)[] = [away, away === 1 ? -1 : 1];
   const limit = LONGEST_LINE * straightDistance(from, to);
+  const blockers: Blocker[] = others.map((bubble) => {
+    const radius = bubble.r + LINE_MARGIN;
+    return { x: bubble.x, y: bubble.y, r2: radius * radius };
+  });
 
-  const straight = blockCount(from, to, others, 0, away, Infinity);
+  const straight = blockCount(from, to, blockers, 0, away, Infinity);
   if (straight === 0) return { side: away, bend: 0 };
   let best = { side: away, bend: 0 };
   let bestCount = straight;
   for (const bend of BEND_TRIES) {
     if (curveLength(arrowCurve(from, to, bend, 1)) > limit) break;
     for (const side of sides) {
-      const count = blockCount(from, to, others, bend, side, bestCount);
+      const count = blockCount(from, to, blockers, bend, side, bestCount);
       if (count === 0) return { side, bend };
       if (count >= bestCount) continue;
       best = { side, bend };
@@ -1073,9 +1089,10 @@ export function arrowsOn(
   values: ValuePoint[],
   deals: Deal[],
   layout: DayLayouts = dayLayouts(companies, values, deals),
+  precomputedBubbles?: Bubble[],
 ): Arrow[] {
   const day = clampDate(date, layout);
-  const bubbles = bubblesOn(day, companies, values, deals, layout);
+  const bubbles = precomputedBubbles ?? bubblesOn(day, companies, values, deals, layout);
   const byId = new Map(bubbles.map((bubble) => [bubble.id, bubble]));
 
   const groups = new Map<string, DealGroup>();
@@ -1200,8 +1217,8 @@ export function bubblesForDate(date: string): Bubble[] {
   return bubblesOn(date, companies, values, deals, realLayoutsFor());
 }
 
-export function arrowsForDate(date: string): Arrow[] {
-  return arrowsOn(date, companies, values, deals, realLayoutsFor());
+export function arrowsForDate(date: string, precomputedBubbles?: Bubble[]): Arrow[] {
+  return arrowsOn(date, companies, values, deals, realLayoutsFor(), precomputedBubbles);
 }
 
 export function totalForDate(date: string): number {
