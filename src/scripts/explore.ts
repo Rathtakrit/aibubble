@@ -551,8 +551,7 @@ function render(soon = false, chapterStep = false): void {
   const count = ordered.length;
 
   // Which of the states the card is in. A day before every item has no latest item to offer.
-  const state = voteOpen ? "vote" :
-    storyChapter !== null
+  const state = storyChapter !== null
       ? storyListOpen
         ? "story-list"
         : "story"
@@ -563,11 +562,10 @@ function render(soon = false, chapterStep = false): void {
           : anchor !== null
             ? "quiet"
             : "none";
-  for (const block of document.querySelectorAll<HTMLElement>("[data-block]")) {
+  for (const block of document.querySelectorAll<HTMLElement>('[data-block]:not([data-block="vote"])')) {
     block.hidden = block.dataset.block !== state;
   }
 
-  document.body.toggleAttribute("data-vote-open", voteOpen);
   for (const entry of document.querySelectorAll<HTMLElement>("[data-vote-latest]")) {
     entry.hidden = item === null || item.id !== ordered.at(-1)?.id;
   }
@@ -584,7 +582,7 @@ function render(soon = false, chapterStep = false): void {
   timelineEarlier.setAttribute("aria-label", timelineEarlier.title);
   timelineNext.setAttribute("aria-label", timelineNext.title);
   for (const sheet of document.querySelectorAll<HTMLElement>("[data-sheet]")) {
-    sheet.setAttribute("aria-label", voteOpen ? "Your guess" : storyChapter !== null ? "Chapter" : "News item");
+    sheet.setAttribute("aria-label", storyChapter !== null ? "Chapter" : "News item");
   }
 
   if (storyChapter && storyAt !== null) {
@@ -814,6 +812,7 @@ function writeAddress(): void {
     clearTimeout(addressTimer);
     addressTimer = null;
   }
+  if (voteOpen) return;
   history.replaceState(null, "", stateAddress());
   saveVisit();
 }
@@ -848,7 +847,11 @@ function focusVisible(selector: string): void {
   }
 }
 
-const voteCards = document.querySelectorAll<HTMLElement>('[data-block="vote"]');
+const votePage = document.querySelector<HTMLElement>(".vote-page");
+const voteCard = votePage?.querySelector<HTMLElement>('[data-block="vote"]');
+const voteBody = votePage?.querySelector<HTMLElement>(".vote-body");
+let voteScroll = 0;
+let returningFromVote = false;
 let voteOrigin: HTMLElement | null = null;
 let savedGuess: Guess | null = null;
 let voteChoice: Guess["choice"] | undefined;
@@ -863,10 +866,6 @@ let voteError = "";
 function draftGuess(): Guess | null {
   if (voteChoice === "already" || voteChoice === "never") return { choice: voteChoice };
   return voteChoice === "when" && voteYear && voteMonth ? { choice: "when", month: `${voteYear}-${voteMonth}` } : null;
-}
-
-function guessCount(count: number): string {
-  return `${count.toLocaleString("en-US")} ${count === 1 ? "guess" : "guesses"}`;
 }
 
 function drawVoteChart(svg: SVGElement, layout: ReturnType<typeof layoutGuesses>, shares: string[]): void {
@@ -909,27 +908,31 @@ function renderVote(): void {
   const layout = voteResults && totals ? layoutGuesses(totals, savedGuess) : null;
   const shares = totals ? [totals.already, totals.total - totals.already - totals.never, totals.never]
     .map(count => `${totals.total ? Math.round(count / totals.total * 100) : 0}%`) : [];
-  for (const card of voteCards) {
+  if (voteCard) {
+    const card = voteCard;
     const element = (name: string) => card.querySelector<HTMLElement>(`[data-vote-${name}]`)!;
     element("form").hidden = voteResults;
     element("results").hidden = !voteResults;
     element("picker").hidden = voteChoice !== "when";
     element("error").hidden = !voteError;
     element("error").textContent = voteError;
-    element("total").textContent = totals ? ` ${guessCount(totals.total)} so far.` : "";
+    element("footer").hidden = !totals;
+    element("total").textContent = totals
+      ? `${totals.total.toLocaleString("en-US")} ${totals.total === 1 ? "person has" : "people have"} guessed.`
+      : "";
     card.querySelector<HTMLButtonElement>('[data-action="vote-cast"]')!.disabled = voteSaving || !draftGuess();
     for (const button of card.querySelectorAll<HTMLButtonElement>('[data-action="vote-pick"]')) {
       const { voteChoice: choice, voteYear: year, voteMonth: month } = button.dataset;
       button.setAttribute("aria-pressed", String(choice ? choice === voteChoice : year ? year === voteYear : month === voteMonth));
       button.disabled = voteSaving;
     }
-    if (!voteResults || !savedGuess) continue;
+    if (!voteResults || !savedGuess) return;
     element("label").textContent = guessLabel(savedGuess);
     const chart = card.querySelector<SVGElement>("[data-vote-chart]")!;
     chart.toggleAttribute("hidden", !totals);
     element("tallies").hidden = !totals;
     element("chart-note").textContent = layout
-      ? `Every dot is ${guessCount(layout.dotValue)}, placed on the month people picked.`
+      ? ""
       : voteLoad === "failed" ? "Guesses can’t load right now." : "Loading guesses…";
     if (layout) {
       drawVoteChart(chart, layout, shares);
@@ -984,32 +987,71 @@ async function castVote(): Promise<void> {
   }
 }
 
-function closeVote(): void {
-  voteOpen = false;
-  render();
-  if (voteOrigin?.offsetParent) voteOrigin.focus();
-  else focusVisible('[data-action="vote-open"]');
+function showVote(show: boolean): void {
+  if (!votePage) return;
+  voteOpen = show;
+  votePage.hidden = !show;
+  document.body.toggleAttribute("data-vote-open", show);
+  for (const button of document.querySelectorAll(".header-vote[data-action]")) {
+    button.setAttribute("aria-expanded", String(show));
+  }
+}
+
+function restoreAfterVote(): void {
+  showVote(false);
+  writeAddress();
+  window.scrollTo(0, voteScroll);
+  if (voteOrigin?.offsetParent) voteOrigin.focus({ preventScroll: true });
+  else focusVisible(".header-vote");
   voteOrigin = null;
 }
 
-function handleVote(action: string, control: HTMLElement): void {
-  if (voteCards.length === 0) return;
-  if (action === "vote-open") {
-    voteOrigin = control;
-    voteOpen = true;
-    savedGuess ??= readGuess(voteStorage());
-    if (savedGuess) {
-      voteChoice = savedGuess.choice;
-      voteYear = savedGuess.choice === "when" ? savedGuess.month.slice(0, 4) : undefined;
-      voteMonth = savedGuess.choice === "when" ? savedGuess.month.slice(5) : undefined;
+function closeVote(): void {
+  if (history.state?.vote) {
+    if (!returningFromVote) {
+      returningFromVote = true;
+      history.back();
     }
-    voteResults = savedGuess !== null;
-    voteError = "";
-    if (voteLoad === "idle" && !voteTotals) void loadVoteTotals();
-    renderVote();
-    render();
-    phoneSheet.scrollTop = 0;
-    focusVisible("[data-vote-title]");
+  } else {
+    restoreAfterVote();
+  }
+}
+
+function openVote(origin: HTMLElement | null = null): void {
+  if (!votePage || voteOpen) return;
+  voteOrigin = origin;
+  voteScroll = window.scrollY;
+  if (origin) {
+    // Keep the chapter/news URL. The extra entry lets browser Back close the vote.
+    writeAddress();
+    history.pushState({ vote: true }, "");
+  }
+  showVote(true);
+  savedGuess ??= readGuess(voteStorage());
+  if (savedGuess) {
+    voteChoice = savedGuess.choice;
+    voteYear = savedGuess.choice === "when" ? savedGuess.month.slice(0, 4) : undefined;
+    voteMonth = savedGuess.choice === "when" ? savedGuess.month.slice(5) : undefined;
+  }
+  voteResults = savedGuess !== null;
+  voteError = "";
+  if (voteLoad === "idle" && !voteTotals) void loadVoteTotals();
+  renderVote();
+  window.scrollTo(0, 0);
+  if (voteBody) voteBody.scrollTop = 0;
+  focusVisible("[data-vote-title]");
+}
+
+window.addEventListener("popstate", () => {
+  returningFromVote = false;
+  if (history.state?.vote) openVote();
+  else if (voteOpen) restoreAfterVote();
+});
+
+function handleVote(action: string, control: HTMLElement): void {
+  if (!voteCard) return;
+  if (action === "vote-open") {
+    openVote(control);
   } else if (action === "vote-back") {
     closeVote();
   } else if (action === "vote-change") {
@@ -1032,7 +1074,6 @@ function goToChapter(index: number, chapterStep = false): void {
   if (!STORY_ENABLED) return;
   const chapter = chapters[index];
   if (!chapter) return;
-  voteOpen = false;
   chapterIndex = index;
   storyReturn = index;
   storyListOpen = false;
@@ -1053,7 +1094,6 @@ function goToChapter(index: number, chapterStep = false): void {
 
 // Leave Story for Explore on the same day, or the day reached by scrubbing.
 function leaveStory(date: string, soon = false): void {
-  voteOpen = false;
   chapterIndex = null;
   storyListOpen = false;
   itemId = null;
@@ -1070,7 +1110,6 @@ function openStoryList(open: boolean): void {
 }
 
 function setItem(item: NewsItem): void {
-  voteOpen = false;
   const focused = fitPlayers || manual !== 1;
   const fallback = manual > 1 ? manual : 2;
   itemId = item.id;
@@ -1105,7 +1144,6 @@ function snapToEdgeItem(date: string): boolean {
 // Opening a company temporarily frames it. Back or tapping it again restores the previous view.
 function chooseCompany(id: string): void {
   if (!companyById.has(id)) return;
-  voteOpen = false;
   if (companyId === id) {
     clearCompany();
     return;
@@ -1140,7 +1178,6 @@ function step(direction: -1 | 1): void {
 }
 
 function moveTo(date: string): void {
-  voteOpen = false;
   day = date;
   // Dragging the slider frames nothing, so the view is the whole frame and the button keeps
   // the whole state until an item or a company is picked.
@@ -1609,9 +1646,11 @@ function readAddress(): void {
 
 restoreTabLinks(compareLinks, visitStorage);
 const savedVisit = readVisit(window.location.pathname, visitStorage);
+const startsOnVote = !isPast && new URLSearchParams(location.search).has("vote");
+const resumesVote = !isPast && history.state?.vote === true;
 readAddress();
 // Restore zoom only when the saved address matches the view just opened.
-if (savedVisit && savedVisit.address === stateAddress()) {
+if (!startsOnVote && savedVisit && savedVisit.address === stateAddress()) {
   if (savedVisit.zoom === "focused") {
     resetZoom(true);
     if (!fitPlayers) manual = 2;
@@ -1620,6 +1659,7 @@ if (savedVisit && savedVisit.address === stateAddress()) {
   }
 }
 mountTimeline();
+if (startsOnVote || resumesVote) openVote();
 render();
 void prepareLayouts().catch((error: unknown) => console.error(error));
 

@@ -1,0 +1,9 @@
+---
+import "../styles/header-vote.css";
+const { opensHere = false } = Astro.props as { opensHere?: boolean };
+---
+{opensHere ? (
+  <button type="button" class="header-vote" data-action="vote-open" aria-expanded="false">Vote →</button>
+) : (
+  <a class="header-vote" href="/?vote">Vote →</a>
+)}

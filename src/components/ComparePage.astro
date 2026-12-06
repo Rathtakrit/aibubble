@@ -3,6 +3,7 @@ import "@fontsource/instrument-serif/400.css";
 import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
+import HeaderVote from "./HeaderVote.astro";
 import { datasets, comparisonLine, formatTotal, moments, momentOptions, packedOn, totalOn } from "../lib/compare.ts";
 import PhonePagePicker from "./PhonePagePicker.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
@@ -40,8 +41,10 @@ const dayLabel = (date: string) => new Intl.DateTimeFormat("en-GB", { day: "nume
             <a class:list={["nav-item", page.id === "compare" && "nav-current"]} href={page.href}
               aria-current={page.id === "compare" ? "page" : undefined}>{page.label}</a>
           ))}
+          <HeaderVote />
         </nav>
         <PhonePagePicker current="compare" />
+        <HeaderVote />
       </header>
       <main id="compare">
         <div class="heading">

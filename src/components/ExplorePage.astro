@@ -30,6 +30,7 @@ import {
 import { chapterProblems, chapterSources, orderChapterFiles } from "../lib/story.ts";
 import type { Chapter } from "../lib/story.ts";
 import { voteMonths, voteYears } from "../lib/vote.ts";
+import HeaderVote from "./HeaderVote.astro";
 import PhonePagePicker from "./PhonePagePicker.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
 
@@ -154,6 +155,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             <a class:list={["nav-item", page.id === id && "nav-current"]} href={page.href}
               aria-current={page.id === id ? "page" : undefined}>{page.label}</a>
           ))}
+          <HeaderVote opensHere={!isPast} />
         </nav>
       </header>
 
@@ -188,51 +190,6 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
               </div>
             )}
           </div>
-
-          {id === "ai" && (
-            <section class="vote-card" data-block="vote" aria-label="Your guess" hidden>
-              <button type="button" class="company-back" data-action="vote-back">← Back</button>
-              <p class="vote-kicker">Your guess</p>
-              <h2 tabindex="-1" data-vote-title>When will the AI bubble pop?</h2>
-              <div class="vote-stack" data-vote-form>
-                <p class="vote-note">Pick one. One guess per visitor; you can change it later.</p>
-                <div class="vote-choices">
-                  {voteChoices.map(choice => (
-                    <button type="button" data-action="vote-pick" data-vote-choice={choice.id} aria-pressed="false">
-                      <span class="vote-mark" aria-hidden="true"></span>{choice.label}
-                    </button>
-                  ))}
-                </div>
-                <div class="vote-picker" data-vote-picker hidden>
-                  <span>Year</span>
-                  <div class="vote-pills vote-years" role="group" aria-label="Year">
-                    {voteYears.map(year => (
-                      <button type="button" data-action="vote-pick" data-vote-year={year} aria-pressed="false">{year}</button>
-                    ))}
-                  </div>
-                  <span>Month</span>
-                  <div class="vote-pills vote-months" role="group" aria-label="Month">
-                    {voteMonths.map((month, i) => (
-                      <button type="button" data-action="vote-pick" data-vote-month={String(i + 1).padStart(2, "0")} aria-pressed="false">{month}</button>
-                    ))}
-                  </div>
-                </div>
-                <button type="button" class="button button-primary vote-cast" data-action="vote-cast" disabled>Cast my guess</button>
-                <p class="vote-error" data-vote-error role="alert" hidden></p>
-              </div>
-              <div class="vote-stack" data-vote-results hidden>
-                <p class="vote-note" data-vote-chart-note role="status"></p>
-                <svg class="vote-chart" data-vote-chart viewBox="0 0 400 168" width="100%" role="img"></svg>
-                <div class="vote-tallies" data-vote-tallies>
-                  <div><span data-vote-share="already"></span><span>already popped</span></div>
-                  <div><span data-vote-share="when"></span><span>will pop later</span></div>
-                  <div><span data-vote-share="never"></span><span>won’t pop</span></div>
-                </div>
-                <p class="vote-personal">Your guess: <strong data-vote-label></strong> · <button type="button" data-action="vote-change">Change</button></p>
-              </div>
-              <p class="vote-footer">Visitors' guesses, not a forecast.<span data-vote-total></span></p>
-            </section>
-          )}
 
           <div data-block="quiet" hidden>
             <p class="latest-label">Latest before this day:</p>
@@ -532,10 +489,11 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
       </div>
 
       <div class="map-chrome">
-        <div class="map-top">
+        <header class="map-top">
           <span class="wordmark-chip">Bubble</span>
           <PhonePagePicker current={id} />
-        </div>
+          <HeaderVote opensHere={!isPast} />
+        </header>
 
         <div class="map-side">
           <div class="zoom-buttons map-zoom">
@@ -582,51 +540,6 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
           )}
           <p class="status">{statusLine && `${statusLine} `}<a href="https://github.com/Rathtakrit/aibubble/issues/new/choose">Report a problem</a></p>
         </div>
-
-        {id === "ai" && (
-          <section class="vote-card" data-block="vote" aria-label="Your guess" hidden>
-            <button type="button" class="company-back" data-action="vote-back">← Back</button>
-            <p class="vote-kicker">Your guess</p>
-            <h2 tabindex="-1" data-vote-title>When will the AI bubble pop?</h2>
-            <div class="vote-stack" data-vote-form>
-              <p class="vote-note">Pick one. One guess per visitor; you can change it later.</p>
-              <div class="vote-choices">
-                {voteChoices.map(choice => (
-                  <button type="button" data-action="vote-pick" data-vote-choice={choice.id} aria-pressed="false">
-                    <span class="vote-mark" aria-hidden="true"></span>{choice.label}
-                  </button>
-                ))}
-              </div>
-              <div class="vote-picker" data-vote-picker hidden>
-                <span>Year</span>
-                <div class="vote-pills vote-years" role="group" aria-label="Year">
-                  {voteYears.map(year => (
-                    <button type="button" data-action="vote-pick" data-vote-year={year} aria-pressed="false">{year}</button>
-                  ))}
-                </div>
-                <span>Month</span>
-                <div class="vote-pills vote-months" role="group" aria-label="Month">
-                  {voteMonths.map((month, i) => (
-                    <button type="button" data-action="vote-pick" data-vote-month={String(i + 1).padStart(2, "0")} aria-pressed="false">{month}</button>
-                  ))}
-                </div>
-              </div>
-              <button type="button" class="button button-primary vote-cast" data-action="vote-cast" disabled>Cast my guess</button>
-              <p class="vote-error" data-vote-error role="alert" hidden></p>
-            </div>
-            <div class="vote-stack" data-vote-results hidden>
-              <p class="vote-note" data-vote-chart-note role="status"></p>
-              <svg class="vote-chart" data-vote-chart viewBox="0 0 400 168" width="100%" role="img"></svg>
-              <div class="vote-tallies" data-vote-tallies>
-                <div><span data-vote-share="already"></span><span>already popped</span></div>
-                <div><span data-vote-share="when"></span><span>will pop later</span></div>
-                <div><span data-vote-share="never"></span><span>won’t pop</span></div>
-              </div>
-              <p class="vote-personal">Your guess: <strong data-vote-label></strong> · <button type="button" data-action="vote-change">Change</button></p>
-            </div>
-            <p class="vote-footer">Visitors' guesses, not a forecast.<span data-vote-total></span></p>
-          </section>
-        )}
 
         <div data-block="quiet" hidden>
           <p class="latest-label">Latest before this day:</p>
@@ -710,6 +623,58 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
         }
       </section>
     </div>
+
+    {id === "ai" && (
+      <main class="vote-page" hidden>
+        <div class="vote-bar">
+          <button type="button" class="vote-back" data-action="vote-back">← Back<span> to the story</span></button>
+          <span class="vote-wordmark">Bubble</span>
+        </div>
+        <div class="vote-body">
+          <section class="vote-card" data-block="vote" aria-label="Your guess">
+            <p class="vote-kicker">Your guess</p>
+            <h2 tabindex="-1" data-vote-title>When will the AI bubble pop?</h2>
+            <div class="vote-stack" data-vote-form>
+              <p class="vote-note">Pick one. One guess per visitor; you can change it later.</p>
+              <div class="vote-choices">
+                {voteChoices.map(choice => (
+                  <button type="button" data-action="vote-pick" data-vote-choice={choice.id} aria-pressed="false">
+                    <span class="vote-mark" aria-hidden="true"></span>{choice.label}
+                  </button>
+                ))}
+              </div>
+              <div class="vote-picker" data-vote-picker hidden>
+                <span>Year</span>
+                <div class="vote-pills vote-years" role="group" aria-label="Year">
+                  {voteYears.map(year => (
+                    <button type="button" data-action="vote-pick" data-vote-year={year} aria-pressed="false">{year}</button>
+                  ))}
+                </div>
+                <span>Month</span>
+                <div class="vote-pills vote-months" role="group" aria-label="Month">
+                  {voteMonths.map((month, i) => (
+                    <button type="button" data-action="vote-pick" data-vote-month={String(i + 1).padStart(2, "0")} aria-pressed="false">{month}</button>
+                  ))}
+                </div>
+              </div>
+              <button type="button" class="button button-primary vote-cast" data-action="vote-cast" disabled>Cast my guess</button>
+              <p class="vote-error" data-vote-error role="alert" hidden></p>
+            </div>
+            <div class="vote-stack" data-vote-results hidden>
+              <p class="vote-note" data-vote-chart-note role="status"></p>
+              <svg class="vote-chart" data-vote-chart viewBox="0 0 400 168" width="100%" role="img"></svg>
+              <div class="vote-tallies" data-vote-tallies>
+                <div><span data-vote-share="already"></span><span>already popped</span></div>
+                <div><span data-vote-share="when"></span><span>will pop later</span></div>
+                <div><span data-vote-share="never"></span><span>won’t pop</span></div>
+              </div>
+              <p class="vote-personal">Your guess: <strong data-vote-label></strong> · <button type="button" data-action="vote-change">Change</button></p>
+            </div>
+            <p class="vote-footer" data-vote-footer hidden><span data-vote-total></span></p>
+          </section>
+        </div>
+      </main>
+    )}
 
     {STORY_ENABLED && <script type="application/json" data-story-chapters set:html={chaptersJson}></script>}
     <script>

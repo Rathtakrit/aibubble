@@ -3,6 +3,7 @@ import "@fontsource/instrument-serif/400.css";
 import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
+import HeaderVote from "../components/HeaderVote.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
 const pageTitle = `Page not found | ${SITE_NAME}`;
 ---
@@ -20,7 +21,9 @@ const pageTitle = `Page not found | ${SITE_NAME}`;
         <a class="wordmark" href="/">Bubble</a>
         <nav class="site-nav mode-switch" aria-label="Sections">
           {pages.map(({ label, href }) => <a class="nav-item mode-button" href={href}>{label}</a>)}
+          <HeaderVote />
         </nav>
+        <HeaderVote />
       </header>
       <main>
         <h1>Page not found</h1>
