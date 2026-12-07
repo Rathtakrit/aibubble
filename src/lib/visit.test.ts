@@ -113,7 +113,6 @@ test("a broken, empty or foreign entry is ignored, never sent to another host", 
   // A visit to another host is never written, even by mistake.
   writeVisit({ address: "https://example.com/" }, storage);
   assert.equal(storage.items.size, 1);
-  // Compare optional fields must match expected types.
   storage.items.set("aibubble.visit./compare", JSON.stringify({
     address: "/compare/",
     compare: { sides: [{ dataset: "ai", moment: "latest", date: 123 }], measure: "growth" },

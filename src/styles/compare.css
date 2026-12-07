@@ -116,6 +116,14 @@ dialog input { accent-color: var(--accent); width: 20px; height: 20px; flex-shri
   .source-grid, .player-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 900px) {
+  .compare-page:has(.workbench) { height: 100dvh; display: flex; flex-direction: column; }
+  .compare-page:has(.workbench) main { width: 100%; flex: 1; min-height: 0; margin-block: 0; }
+  .workbench { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-content: center; }
+  .drawing { height: 100%; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+  .drawing [data-size] { flex: 0 1 500px; min-height: 289px; max-height: 500px; }
+  [data-growth] { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+  .growth-controls { flex: none; }
+  .drawing [data-growth-svg] { flex: 0 1 400px; min-height: 240px; max-height: 400px; }
   .picker summary { display: none; }
   .nav-item { justify-content: center; min-width: 44px; padding: 0 8px; margin-inline: -8px; }
   .nav-item[href="/"] { padding-inline: 15px; margin-inline: -15px; }
@@ -124,9 +132,6 @@ dialog input { accent-color: var(--accent); width: 20px; height: 20px; flex-shri
   .site-header { padding-block: 8px; }
   main { padding-block: 8px; gap: 8px; }
   .result-row { padding-block: 8px; }
-  /* Preserve 0px page scroll at 1280x720 with interactive legend buttons and >=260px diameter. */
-  .drawing [data-size] { max-height: max(289px, calc(100dvh - 314px)); }
-  .drawing [data-growth-svg] { max-height: max(260px, calc(100dvh - 380px)); }
 }
 @media (width < 900px) {
   .site-header:has(.phone-page-picker) .site-nav { display: none; }

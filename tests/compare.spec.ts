@@ -59,7 +59,6 @@ for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [360, 780]]
     const resting = await readout.innerText();
     expect(resting).toContain('doubles ~');
 
-    // Switch through all three Growth lenses without overflowing the viewport.
     await page.getByRole('button', { name: 'Total ($)', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Total ($)', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(growth.locator('[data-growth-svg]')).toContainText('$20.0T');
@@ -68,7 +67,6 @@ for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [360, 780]]
     await expect(growth.locator('[data-growth-svg]')).toContainText('Historical records only, not a forecast');
     await expect(growth.locator('[data-growth-svg]')).toContainText('Peak / Latest');
 
-    // AI stops at x = 0 (Peak / Latest) with zero extrapolation into positive years.
     const aiLastX = await growth.locator('[data-growth-svg] path').first().evaluate(node => {
       const d = node.getAttribute('d') ?? '';
       const nums = [...d.matchAll(/[ML]([\d.]+),/g)].map(m => Number(m[1]));
@@ -77,7 +75,6 @@ for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [360, 780]]
     const zeroLineX = await growth.locator('[data-growth-svg] line[stroke-dasharray="4 4"]').evaluate(node => Number(node.getAttribute('x1')));
     expect(Math.abs(aiLastX - zeroLineX)).toBeLessThanOrEqual(2);
 
-    // Scrubbing updates the readout to a specific dated snapshot.
     const svgBox = await box(growth.locator('[data-growth-svg]'), 'Growth chart');
     await page.mouse.move(svgBox.x + svgBox.width * 0.45, svgBox.y + svgBox.height * 0.5);
     await expect(readout).not.toHaveText(resting);
@@ -119,7 +116,6 @@ test('Growth mode respects Players filtering and Sources burst links', async ({ 
 test('Size mode bubble readout, exposure isolation, date picker, and Housing preset work', async ({ page, isMobile }) => {
   await open(page);
 
-  // Clicking a company circle opens the sourced readout card.
   await page.locator('[data-size] [data-exposure="1"] .company').first().click();
   const readout = page.locator('[data-bubble-readout]');
   await expect(readout).toBeVisible();
@@ -134,7 +130,6 @@ test('Size mode bubble readout, exposure isolation, date picker, and Housing pre
   await expect(readout).toBeHidden();
 
   if (!isMobile) {
-    // Desktop legend toggles exposure isolation and shows top-3 concentration context.
     await expect(page.locator('[data-side="0"] [data-concentration]')).toContainText('Top 3 hold');
     const focusA = page.locator('[data-focus-side="0"]');
     await focusA.click();
@@ -144,12 +139,10 @@ test('Size mode bubble readout, exposure isolation, date picker, and Housing pre
     await expect(page.locator('[data-size] [data-exposure="1"]')).not.toHaveAttribute('data-dimmed', '');
   }
 
-  // Housing quick preset sets Side B to Housing peak.
   await page.locator('[data-quick="housing"]').click();
   await expect(page.locator('[data-side="1"] [data-tile]')).toContainText('Housing');
   await expect(page.locator('[data-side="1"] [data-caption]')).toContainText('21 Feb 2007');
 
-  // Pick a specific recorded date from the date select.
   if (isMobile) {
     await page.locator('[data-side="0"] .picker summary').click();
   }

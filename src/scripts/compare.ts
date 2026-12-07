@@ -290,7 +290,6 @@ if (root) {
     query('[data-open="players"]').textContent = phone.matches ? `Players ${checked}/${available}` : `Players: ${checked} of ${available}`;
   };
 
-  // A source panel is rebuilt only when its side's frame, Start/Chosen choice, or measure changes.
   const sourcePanels: HTMLElement[] = [];
   const sourceFrames: (Frame | null)[] = [];
   const sourceBaselines: (boolean | null)[] = [];
