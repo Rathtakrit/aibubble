@@ -781,3 +781,111 @@ test('Explore and Story switch modes with labelled icon buttons', async ({ page 
   await explore.click();
   await expectExplore(page, first.date);
 });
+
+test('Opening a company from Story and pressing Back returns to that chapter', async ({ page, isMobile }) => {
+  await page.goto('/?chapter=3');
+  const chapter = await expectChapter(page, 3);
+  const bubble = page.locator('[data-bubble]:visible .bubble[data-id="nvidia"]');
+  await expect(bubble).toBeVisible();
+  if (isMobile) await bubble.tap();
+  else await bubble.click();
+  await expect(page.locator('[data-block="company"]:visible')).toBeVisible();
+  await expect(page.locator('[data-bind="company-name"]:visible')).toHaveText('Nvidia');
+  const back = page.locator('[data-action="company-back"]:visible');
+  if (isMobile) await back.tap();
+  else await back.click();
+  await expectChapter(page, 3);
+  await expect(page).toHaveURL(/\?chapter=3$/);
+  await expect(story(page).getByRole('heading', { name: chapter.title, exact: true })).toBeVisible();
+});
+
+test('First day in Story mode returns to chapter 1 on desktop too', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Phone already returns to chapter 1');
+  await page.goto('/?chapter=5');
+  await expectChapter(page, 5);
+  const start = page.locator('.timeline-controls [data-action="timeline-start"]');
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expectChapter(page, 1);
+  await expect(page).toHaveURL(/\?chapter=1$/);
+  await expect(start).toBeDisabled();
+});
+
+test('Ringed players too narrow for inside text show an outside label (Lehman and Lucent)', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Measures desktop outside labels where the frame has room beside the rings');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [path, id, labelText] of [
+    ['/past/housing/?chapter=7', 'lehman-brothers', 'Lehman Brothers'],
+    ['/past/dotcom/?chapter=6', 'lucent', 'Lucent Technologies'],
+  ]) {
+    await page.goto(path);
+    const bubble = page.locator(`[data-bubble]:visible .bubble[data-id="${id}"]`);
+    await expect(bubble).toBeVisible();
+    await expect(bubble.locator('.bubble-outside-name')).toBeVisible();
+    await expect(bubble.locator('.bubble-outside-name')).toHaveText(labelText);
+  }
+});
+
+test('Private company bubbles stay vertically centred without an empty ticker gap when zoomed', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Measures desktop zoomed bubble geometry');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?chapter=11');
+  const svg = page.locator('[data-bubble="desktop"]');
+  const openai = svg.locator('.bubble[data-id="openai"]');
+  await expect(openai).toBeVisible();
+  await svg.focus();
+  await page.keyboard.press('+');
+  await page.keyboard.press('+');
+  const geometry = await openai.evaluate(group => {
+    const circle = group.querySelector('.bubble-circle')!;
+    const logo = group.querySelector<SVGGElement>('.bubble-logo')!;
+    const name = group.querySelector<SVGTextElement>('.bubble-name')!;
+    const value = group.querySelector<SVGTextElement>('.bubble-value')!;
+    const cy = Number(circle.getAttribute('cy'));
+    const mid = (Number(name.getAttribute('y')) + Number(value.getAttribute('y'))) / 2;
+    return {
+      logoHidden: logo.style.display === 'none',
+      nameVisible: name.style.display !== 'none',
+      valueVisible: value.style.display !== 'none',
+      offset: Math.abs(mid - cy),
+    };
+  });
+  expect(geometry.logoHidden).toBe(true);
+  expect(geometry.nameVisible).toBe(true);
+  expect(geometry.valueVisible).toBe(true);
+  expect(geometry.offset).toBeLessThan(0.5);
+});
+
+test('Focus button zooms in on post-burst past chapters', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Measures desktop zoom transform');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const path of ['/past/dotcom/?chapter=7', '/past/housing/?chapter=7']) {
+    await page.goto(path);
+    const scene = page.locator('[data-bubble="desktop"] g.scene');
+    await expect(page.locator('[data-bubble="desktop"] .bubble').first()).toBeVisible();
+    const before = await scene.evaluate(g => new DOMMatrix(getComputedStyle(g).transform).a);
+    const focus = page.locator('.layout-desktop [data-zoom="fit"]');
+    await focus.click();
+    const after = await scene.evaluate(g => new DOMMatrix(getComputedStyle(g).transform).a);
+    expect(after, `${path} should zoom in past ${before}`).toBeGreaterThan(before + 0.1);
+    await focus.click();
+    const reset = await scene.evaluate(g => new DOMMatrix(getComputedStyle(g).transform).a);
+    expect(Math.abs(reset - before)).toBeLessThan(0.02);
+  }
+});
+
+test('Bubble aria-label names the active bubble set and skips rendering the hidden layout SVG', async ({ page, isMobile }) => {
+  for (const [path, prefix] of [
+    ['/', 'AI companies on '],
+    ['/past/dotcom/', 'Dot-com companies on '],
+    ['/past/housing/', 'Housing companies on '],
+  ]) {
+    await page.goto(path);
+    const visibleSvg = page.locator(`[data-bubble="${isMobile ? 'phone' : 'desktop'}"]`);
+    const hiddenSvg = page.locator(`[data-bubble="${isMobile ? 'desktop' : 'phone'}"]`);
+    await expect(visibleSvg.locator('.bubble').first()).toBeVisible();
+    await expect(visibleSvg).toHaveAttribute('aria-label', new RegExp(`^${prefix}`));
+    await expect(hiddenSvg.locator('.bubble')).toHaveCount(0);
+  }
+});

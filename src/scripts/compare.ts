@@ -1,6 +1,6 @@
 import { datasets, changeLine, comparisonLine, formatTotal, labelsOverlap, moments, momentOptions, packedOn, percentDifference, totalOn } from "../lib/compare.ts";
 import type { CompareDataset, LabelBox, Moment } from "../lib/compare.ts";
-import { publisherName } from "../lib/timeline.ts";
+import { dayLabel, publisherName } from "../lib/timeline.ts";
 import { readVisit, restoreTabLinks, tabStorage, writeVisit } from "../lib/visit.ts";
 import type { Visit } from "../lib/visit.ts";
 
@@ -81,8 +81,8 @@ if (root) {
   let animation = 0;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const svgNS = "http://www.w3.org/2000/svg";
+  const textContext = document.createElement("canvas").getContext("2d")!;
   const query = <T extends Element>(selector: string) => root.querySelector<T>(selector)!;
-  const dayLabel = (date: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
   const signed = (value: number | null) => value === null ? "Not defined (Start is zero)" : `${value >= 0 ? "+" : "−"}${Math.round(Math.abs(value))}%`;
   const selectedDataset = (side: Side): CompareDataset => ({ ...side.dataset, companies: side.dataset.companies.filter((company) => !side.players || side.players.has(company.id)) });
   const dialog = (name: string) => query<HTMLDialogElement>(`[data-dialog="${name}"]`);
@@ -242,8 +242,11 @@ if (root) {
     const unitsPerPixel = 620 / drawingWidth;
     const fontSize = Math.max(13, 12 * unitsPerPixel);
     const nameLabels: { label: SVGTextElement; circle: SVGCircleElement; width: number }[] = [];
-    const textContext = document.createElement("canvas").getContext("2d")!;
-    textContext.font = `${fontSize}px ${getComputedStyle(query(".drawing")).fontFamily}`;
+    const drawingFont = getComputedStyle(query(".drawing")).fontFamily;
+    textContext.font = `${fontSize}px ${drawingFont}`;
+    const barLabelWidth = Math.min(240, Math.max(...frames.map((f, i) =>
+      textContext.measureText(`${i === 0 ? "A" : "B"} · ${names[sides[i].dataset.id]}: ${signed(f.change)}`).width)));
+    const barReach = Math.max(3 * unitsPerPixel, 290 - barLabelWidth - 8 * unitsPerPixel);
     sides.forEach((side, index) => {
       const panel = query<HTMLElement>(`[data-side="${index}"]`);
       const frame = frames[index];
@@ -278,19 +281,23 @@ if (root) {
       ];
       for (const label of group.querySelectorAll("[data-company-label]")) label.remove();
       const active = new Set(shapes.map((shape) => shape.key));
+      const existingShapes = new Map<string, SVGCircleElement>();
       for (const circle of group.querySelectorAll<SVGCircleElement>("[data-shape]")) {
-        if (!active.has(circle.dataset.shape!)) {
+        const key = circle.dataset.shape!;
+        existingShapes.set(key, circle);
+        if (!active.has(key)) {
           tween(circle, "r", 0);
           circle.setAttribute("data-exiting", "");
         }
       }
       for (const shape of shapes) {
-        let circle = Array.from(group.querySelectorAll<SVGCircleElement>("[data-shape]")).find((c) => c.dataset.shape === shape.key);
+        let circle = existingShapes.get(shape.key);
         if (!circle) {
           circle = document.createElementNS(svgNS, "circle");
           circle.dataset.shape = shape.key;
           circle.setAttribute("class", shape.key.endsWith("-frame") ? "outline" : "company");
           group.insertBefore(circle, group.querySelector("text"));
+          existingShapes.set(shape.key, circle);
         }
         circle.removeAttribute("data-exiting");
         circle.replaceChildren();
@@ -302,7 +309,7 @@ if (root) {
         tween(circle, "r", shape.r, 0);
       }
       for (const entry of frame.circles) {
-        const circle = Array.from(group.querySelectorAll<SVGCircleElement>("[data-shape]")).find((c) => c.dataset.shape === `${index}-${entry.company.id}`)!;
+        const circle = existingShapes.get(`${index}-${entry.company.id}`)!;
         const name = document.createElementNS(svgNS, "text");
         name.setAttribute("data-company-label", "");
         name.setAttribute("text-anchor", "middle");
@@ -333,13 +340,7 @@ if (root) {
       barLabel.setAttribute("text-anchor", falling ? "end" : "start");
       barLabel.setAttribute("y", String(184 + index * 140));
       barLabel.setAttribute("dominant-baseline", "middle");
-      // Reserve room for the full label beyond either bar's end, on one shared scale.
-      const canvas = document.createElement("canvas");
-      const context = canvas.getContext("2d")!;
-      context.font = `${fontSize}px ${getComputedStyle(barLabel).fontFamily}`;
-      const labelWidth = Math.min(240, Math.max(...frames.map((f, i) => context.measureText(`${i === 0 ? "A" : "B"} · ${names[sides[i].dataset.id]}: ${signed(f.change)}`).width)));
-      const reach = Math.max(3 * unitsPerPixel, 290 - labelWidth - 8 * unitsPerPixel);
-      const width = frame.change === null || frame.change === 0 ? 0 : Math.max(3 * unitsPerPixel, Math.abs(frame.change) / changeMaximum * reach);
+      const width = frame.change === null || frame.change === 0 ? 0 : Math.max(3 * unitsPerPixel, Math.abs(frame.change) / changeMaximum * barReach);
       const length = falling ? -width : width;
       const bar = query<SVGRectElement>(`[data-bar="${index}"]`);
       tween(bar, "x", 300 + Math.min(length, 0));
@@ -350,7 +351,6 @@ if (root) {
     if (measure !== "change") sourcePeriod = "chosen";
     query("[data-source-period-control]").toggleAttribute("hidden", measure !== "change");
     syncSourcePanels(frames);
-    syncSources();
     const missingValues = query("[data-missing]");
     missingValues.replaceChildren();
     sides.forEach((side, index) => {
@@ -458,7 +458,7 @@ if (root) {
       const dates = moments(side.dataset);
       side.date = dates[side.moment] ?? dates.start!;
     }
-    else if (button.hasAttribute("data-swap")) sides.reverse();
+    else if (button.hasAttribute("data-swap")) { sides.reverse(); frameSlots.reverse(); }
     else if (button.dataset.measure) measure = button.dataset.measure;
     else if (button.dataset.quick) {
       const quick = button.dataset.quick;

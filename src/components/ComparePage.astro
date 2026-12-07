@@ -5,6 +5,7 @@ import "../styles/tokens.css";
 import "../styles/compare.css";
 import HeaderVote from "./HeaderVote.astro";
 import { datasets, comparisonLine, formatTotal, moments, momentOptions, packedOn, totalOn } from "../lib/compare.ts";
+import { dayLabel } from "../lib/timeline.ts";
 import PhonePagePicker from "./PhonePagePicker.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
 const pageTitle = `Compare | ${SITE_NAME}`;
@@ -20,7 +21,6 @@ const frames = defaults.map(({ dataset, moment }) => {
   return { dataset, moment, date, ...totalOn(dataset, date), circles: packedOn(dataset, date) };
 });
 const maximum = Math.max(...frames.map((f) => f.total), 1);
-const dayLabel = (date: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 ---
 <!doctype html>
 <html lang="en">

@@ -22,7 +22,7 @@ import {
   bubblesForDate,
 } from "./layout.ts";
 import type { DayLayouts, Placed } from "./layout.ts";
-import { companies as realCompanies, deals as realDeals, useDataset, values as realValues } from "./data.ts";
+import { companies as realCompanies, deals as realDeals, LAST_DAY, useDataset, values as realValues } from "./data.ts";
 import type { Company, Deal, DatasetId, ValuePoint } from "./data.ts";
 import { FIRST_DAY } from "./timeline.ts";
 
@@ -688,10 +688,19 @@ test("worker layouts match the original on sampled days in every data set", asyn
       baseline.once("error", reject);
     }).finally(() => baseline.terminate());
     const worker = new Worker(`
-      const { parentPort } = require("node:worker_threads");
+      const { parentPort, workerData } = require("node:worker_threads");
       globalThis.self = { postMessage: (layout) => parentPort.postMessage(layout) };
-      import(${JSON.stringify(workerUrl)}).then(() => self.onmessage({ data: ${JSON.stringify(id)} }));
-    `, { eval: true });
+      import(${JSON.stringify(workerUrl)}).then(() => self.onmessage({ data: workerData }));
+    `, {
+      eval: true,
+      workerData: {
+        companies: realCompanies,
+        values: realValues,
+        deals: realDeals,
+        firstDay: FIRST_DAY,
+        lastDay: LAST_DAY,
+      },
+    });
     try {
       const actual = await new Promise<DayLayouts>((resolve, reject) => {
         worker.once("message", resolve);

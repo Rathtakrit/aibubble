@@ -2,6 +2,7 @@
 // item, company or chapter.
 
 import {
+  activateDataset,
   companies,
   burst,
   datasetId,
@@ -10,17 +11,17 @@ import {
   LAST_DAY,
   pillClass,
   pillLabel,
-  useDataset,
   valueOn,
   values,
   valuePointOn,
-} from "../lib/data.ts";
-import type { Company, NewsItem } from "../lib/data.ts";
-import { arrowsForDate, bubblesForDate, defaultDate, formatValue, installLayouts, totalForDate } from "../lib/layout.ts";
-import type { DayLayouts } from "../lib/layout.ts";
+} from "../lib/data-state.ts";
+import type { Company, NewsItem } from "../lib/data-state.ts";
+import { bubblesForDate, defaultDate, formatValue, installLayouts, totalForDate } from "../lib/layout.ts";
+import type { Bubble, DayLayouts } from "../lib/layout.ts";
 import workerUrl from "./layout.worker.ts?worker&url";
+import type { LayoutRequest } from "./layout.worker.ts";
 import { layoutCacheKey, layoutStore, loadLayouts } from "./layout-cache.ts";
-import { bubbleAtPoint, renderBubble } from "../lib/bubble.ts";
+import { bubbleAtPoint, renderBubble, stopBubble } from "../lib/bubble.ts";
 import { clampPan, dayView, panView, peakDay, zoomBy } from "../lib/camera.ts";
 import type { CameraView } from "../lib/camera.ts";
 import type { Chapter } from "../lib/story.ts";
@@ -52,11 +53,16 @@ import {
   type TimelineWindow,
 } from "../lib/timeline.ts";
 
-// The page says which data set it shows; it is chosen before anything is read from the data.
 const requested = document.body.dataset.dataset;
-useDataset(requested === "dotcom" || requested === "housing" ? requested : "ai");
+const loadDataset = requested === "dotcom"
+  ? () => import("../lib/datasets/dotcom.ts")
+  : requested === "housing"
+    ? () => import("../lib/datasets/housing.ts")
+    : () => import("../lib/datasets/ai.ts");
+activateDataset((await loadDataset()).dataset);
 const isPast = datasetId !== "ai";
 const peak = burst ? peakDay(FIRST_DAY, burst.date, totalForDate) : undefined;
+let peakBubbles: Bubble[] | undefined;
 let layoutsReady = false;
 function computeLayouts(): Promise<DayLayouts> {
   return new Promise((resolve, reject) => {
@@ -69,19 +75,21 @@ function computeLayouts(): Promise<DayLayouts> {
       worker.terminate();
       reject(new Error("Bubble layouts could not load. Reload the page to try again."));
     };
-    worker.postMessage(datasetId);
+    const request: LayoutRequest = { companies, values, deals, firstDay: FIRST_DAY, lastDay: LAST_DAY };
+    worker.postMessage(request);
   });
 }
 
 async function prepareLayouts(): Promise<void> {
   const install = (layouts: DayLayouts) => {
     installLayouts(datasetId, layouts);
+    peakBubbles = peak ? bubblesForDate(peak.date) : undefined;
     layoutsReady = true;
     render();
   };
   let key: string;
   try {
-    key = await layoutCacheKey(datasetId, workerUrl, { companies, values, deals, news, last: LAST_DAY });
+    key = await layoutCacheKey(datasetId, workerUrl, { companies, values, deals, first: FIRST_DAY, last: LAST_DAY });
   } catch {
     // A browser without a working digest can still use the worker, without caching.
     install(await computeLayouts());
@@ -135,20 +143,30 @@ let manual = 1;
 let changeFromPeak: string | undefined;
 // The picture's pan, in the bubble's own units (the 0–100 viewBox).
 let pan = { dx: 0, dy: 0 };
-let beforeCompany: { itemId: string | null; fitPlayers: boolean; manual: number; pan: typeof pan } | null = null;
+let beforeCompany: {
+  itemId: string | null;
+  chapterIndex: number | null;
+  storyListOpen: boolean;
+  fitPlayers: boolean;
+  manual: number;
+  pan: typeof pan;
+} | null = null;
 let timelineZoomed = true;
 const fullTimeline: TimelineWindow = { start: 0, middle: 50, end: 100, ids: [] };
 let visibleTimeline = fullTimeline;
 let timelineTarget = fullTimeline;
 let timelineFrame: number | null = null;
 let timelineHandle = 50;
-let glideHandleX: number | undefined;
 let scrubPointer: number | null = null;
 const timelineMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const desktopLayout = window.matchMedia("(min-width: 900px)");
 const timeline = document.querySelector<HTMLElement>(".timeline")!;
+const timelineInner = timeline.querySelector<HTMLElement>("[data-timeline]");
 const desktop = timeline.parentElement!;
 const phoneSheet = document.querySelector<HTMLElement>("[data-sheet]")!;
+const desktopSvg = desktop.querySelector<SVGSVGElement>('[data-bubble="desktop"]')!;
+const phoneSvg = document.querySelector<SVGSVGElement>('[data-bubble="phone"]')!;
+const activeSvg = () => (desktopLayout.matches ? desktopSvg : phoneSvg);
 const timelineEarlier = timeline.querySelector<HTMLButtonElement>("[data-timeline-earlier]")!;
 const timelineNext = timeline.querySelector<HTMLButtonElement>("[data-timeline-next]")!;
 let phoneEvents: ReturnType<typeof createPhoneEvents> | undefined;
@@ -158,13 +176,16 @@ let phoneEvents: ReturnType<typeof createPhoneEvents> | undefined;
 function mountTimeline(): void {
   (desktopLayout.matches ? desktop : phoneSheet).append(timeline);
   if (desktopLayout.matches) {
+    stopBubble(phoneSvg);
     phoneEvents?.panel.remove();
     if (phoneEvents) updateTimeline(true);
     else drawTimeline();
   } else {
+    stopBubble(desktopSvg);
     timeline.prepend((phoneEvents ??= createPhoneEvents()).panel);
     updateTimeline(true);
   }
+  if (layoutsReady) drawBubble(true);
 }
 
 const timelineEvents = ordered;
@@ -254,7 +275,7 @@ function timelineHandleAt(window: TimelineWindow): number {
 }
 
 function drawTimeline(): void {
-  const inner = document.querySelector<HTMLElement>("[data-timeline]");
+  const inner = timelineInner;
   if (!inner?.clientWidth) return;
   const firstShown = scale.dateOf(visibleTimeline.start);
   const lastShown = scale.dateOf(visibleTimeline.end);
@@ -274,13 +295,7 @@ function drawTimeline(): void {
     stripSlider.setAttribute("aria-valuetext", dayLabel(day));
   }
   drawTimelineDots(inner, visibleTimeline);
-  let current = timelineHandle;
-  if (glideHandleX !== undefined) {
-    const { left, width } = inner.getBoundingClientRect();
-    current = timelineHandle = (glideHandleX - left) / width * 100;
-  } else if (scrubPointer === null) {
-    current = paintedHandleAt(inner, current);
-  }
+  const current = timelineHandle;
   inner.style.setProperty("--timeline-current", `${current}%`);
   const marker = inner.querySelector<HTMLElement>("[data-timeline-current]");
   if (marker) {
@@ -315,15 +330,9 @@ function drawTimelineDots(inner: HTMLElement, window: TimelineWindow): void {
   placeTimelineDots(inner);
 }
 
-function paintedHandleAt(inner: HTMLElement, current: number): number {
-  if (desktopLayout.matches) return current;
-  const selected = inner.querySelector<HTMLElement>(".timeline-dot.is-current");
-  if (!selected?.offsetHeight) return current;
-  // The handle follows the painted dot even when nearby dates have been fanned out.
-  const center = timelineDotX(selected);
-  const dateX = parseFloat(selected.style.left) * inner.clientWidth / 100;
-  const distance = Math.abs(current * inner.clientWidth / 100 - dateX);
-  return current + (center - dateX) * Math.max(0, 1 - distance / 22) * 100 / inner.clientWidth;
+function sameTimelineWindow(a: TimelineWindow, b: TimelineWindow): boolean {
+  return a.start === b.start && a.middle === b.middle && a.end === b.end
+    && a.ids.length === b.ids.length && a.ids.every((id, index) => id === b.ids[index]);
 }
 
 function updateTimeline(immediate = false, chapterStep = false): void {
@@ -350,7 +359,6 @@ function updateTimeline(immediate = false, chapterStep = false): void {
 
 let timelineDrawn = false;
 let timelineTargetHandle = 50;
-let timelineTargetItem: string | null = null;
 
 function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean): void {
   const last = timelineEvents[timelineEvents.length - 1];
@@ -360,18 +368,14 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
   const target = scrubPointer !== null ? timelineTarget
     : timelineZoomed ? timelineWindow(timelineEvents, windowAnchor, scale) : fullTimeline;
   const endHandle = timelineHandleAt(target);
-  const sameWindow = JSON.stringify(target) === JSON.stringify(timelineTarget);
-  const phoneExplore = !desktopLayout.matches && chapterIndex === null;
-  const sameItem = !phoneExplore || itemId === timelineTargetItem;
-  if (sameWindow && sameItem && endHandle === timelineTargetHandle && timelineFrame !== null &&
+  const sameWindow = sameTimelineWindow(target, timelineTarget);
+  if (sameWindow && endHandle === timelineTargetHandle && timelineFrame !== null &&
     !immediate && !timelineMotion.matches) return;
   timelineTarget = target;
   timelineTargetHandle = endHandle;
-  timelineTargetItem = itemId;
   if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
-  glideHandleX = undefined;
   if (timelineMotion.matches || immediate || !timelineDrawn || scrubPointer !== null ||
-    (!chapterStep && sameWindow && sameItem && timelineHandle === endHandle)) {
+    (!chapterStep && sameWindow && timelineHandle === endHandle)) {
     timelineDrawn = true;
     timelineFrame = null;
     visibleTimeline = target;
@@ -380,25 +384,11 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
     return;
   }
   const from = visibleTimeline;
-  const handleOffset = timelineHandle - timelineHandleAt(from);
-  const inner = chapterStep || phoneExplore ? timeline.querySelector<HTMLElement>("[data-timeline]") : null;
-  const marker = inner?.querySelector<HTMLElement>("[data-timeline-current]");
-  let handlePath: { start: number; end: number } | undefined;
-  if (inner?.clientWidth && marker) {
-    // Ease between painted endpoints; following the selected dot mid-glide can backtrack.
-    const { left, width } = inner.getBoundingClientRect();
-    const start = marker.getBoundingClientRect().x;
-    // On the phone, measure the fanned-out dots at the end before putting the old window back.
-    if (!desktopLayout.matches) drawTimelineDots(inner, target);
-    const end = left + width * paintedHandleAt(inner, endHandle) / 100;
-    if (!desktopLayout.matches) drawTimelineDots(inner, from);
-    handlePath = { start, end };
-    glideHandleX = start;
-  }
+  const startHandle = timelineHandle;
+  const handleOffset = startHandle - timelineHandleAt(from);
   const start = performance.now();
   function glide(now: number): void {
-    const elapsed = phoneExplore ? Math.max(0, now - start) : now - start;
-    const t = Math.min(1, elapsed / (sameWindow ? 300 : 900));
+    const t = Math.min(1, Math.max(0, (now - start) / (sameWindow ? 300 : 900)));
     const eased = t * t * (3 - 2 * t);
     visibleTimeline = t === 1 ? target : {
       start: from.start + (target.start - from.start) * eased,
@@ -406,11 +396,9 @@ function glideTimeline(anchor: string, immediate: boolean, chapterStep: boolean)
       end: from.end + (target.end - from.end) * eased,
       ids: target.ids,
     };
-    if (handlePath && t < 1) {
-      glideHandleX = handlePath.start + (handlePath.end - handlePath.start) * eased;
+    if (chapterStep) {
+      timelineHandle = t === 1 ? endHandle : startHandle + (endHandle - startHandle) * eased;
     } else {
-      glideHandleX = undefined;
-      // Follow the changing scale during zoom, and ease from the old handle on a news step.
       const position = timelineHandleAt(visibleTimeline);
       timelineHandle = t === 1 ? endHandle
         : Math.max(0, Math.min(100, position + handleOffset * (1 - eased)));
@@ -425,7 +413,6 @@ timelineMotion.addEventListener("change", () => {
   if (!timelineMotion.matches) return;
   if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
   timelineFrame = null;
-  glideHandleX = undefined;
   visibleTimeline = timelineTarget;
   timelineHandle = timelineTargetHandle;
   drawTimeline();
@@ -444,10 +431,15 @@ function ariaFor(itemTitle: string, date: string): string {
 
 // The companies on the company's money lines that day: the ones the camera frames with it.
 function partnersOf(id: string, date: string): string[] {
+  const clamped = date < FIRST_DAY ? FIRST_DAY : date > LAST_DAY ? LAST_DAY : date;
+  const shown = layoutsReady ? new Set(bubblesForDate(clamped).map((bubble) => bubble.id)) : null;
+  const visible = (company: string) => (shown ? shown.has(company) : isCompanyShown(company, clamped));
+  if (!visible(id)) return [];
   const out: string[] = [];
-  for (const arrow of arrowsForDate(date)) {
-    const other = arrow.from === id ? arrow.to : arrow.to === id ? arrow.from : null;
-    if (other === null || out.includes(other)) continue;
+  for (const deal of deals) {
+    if (deal.date > clamped) continue;
+    const other = deal.from === id ? deal.to : deal.to === id ? deal.from : null;
+    if (other === null || !visible(other) || out.includes(other)) continue;
     out.push(other);
   }
   return out;
@@ -483,8 +475,7 @@ function resetZoom(focus = false): void {
 }
 
 function cameraView(scale: number, players = fitPlayers ? playersNow() : []): CameraView {
-  return dayView(bubblesForDate(day), players, scale, day, burst?.date,
-    peak ? bubblesForDate(peak.date) : undefined);
+  return dayView(bubblesForDate(day), players, scale, day, burst?.date, peakBubbles);
 }
 
 // The company's news rows, newest first, are rebuilt only when the company or the day changes,
@@ -677,7 +668,7 @@ function render(soon = false, chapterStep = false): void {
     button.disabled = at < 0 || at >= count - 1;
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action="timeline-start"]')) {
-    button.disabled = !desktopLayout.matches && storyAt !== null ? storyAt === 0 : at === 0;
+    button.disabled = storyAt !== null ? storyAt === 0 : at === 0;
   }
 
   fitDesktopStoryTitle();
@@ -764,8 +755,9 @@ function drawBubble(immediate: boolean): void {
   }
 
   if (!layoutsReady) return;
-  const players = fitPlayers ? playersNow() : [];
   const chapter = chapterIndex === null ? undefined : chapters[chapterIndex];
+  const nowPlayers = fitPlayers || chapter ? playersNow() : [];
+  const players = fitPlayers ? nowPlayers : [];
   // A link the set's data does not have yet is skipped. With no links left the player rule
   // stays; otherwise the links replace it, even if none of them has happened by the chapter's day.
   const links = chapter ? chapter.links.flatMap((id) => dealById.get(id) ?? []) : [];
@@ -773,23 +765,22 @@ function drawBubble(immediate: boolean): void {
     ? new Set(links.filter((deal) => deal.date <= chapter.date).map((deal) => `${deal.from}|${deal.to}|${deal.kind}`))
     : undefined;
   const zoomedIn = zoomActive && cameraView(manual, players).z > 1;
-  for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
-    svg.dataset.zoomed = String(zoomedIn);
-    renderBubble(svg, day, {
-      players: chapter ? playersNow() : players,
-      cameraPlayers: players,
-      focus: companyId ?? undefined,
-      strongArrows,
-      manual,
-      burstDate: burst?.date,
-      peak,
-      changeFromPeak,
-      immediate,
-      pan: zoomedIn ? pan : { dx: 0, dy: 0 },
-    });
-    const label = svg.getAttribute("aria-label") ?? "";
-    svg.setAttribute("aria-label", `${label} Use + and − to zoom.${zoomedIn ? " Use the arrow keys to move the view." : ""}`);
-  }
+  const svg = activeSvg();
+  svg.dataset.zoomed = String(zoomedIn);
+  renderBubble(svg, day, {
+    players: chapter ? nowPlayers : players,
+    cameraPlayers: players,
+    focus: companyId ?? undefined,
+    strongArrows,
+    manual,
+    burstDate: burst?.date,
+    peak,
+    changeFromPeak,
+    immediate,
+    pan: zoomedIn ? pan : { dx: 0, dy: 0 },
+  });
+  const label = svg.getAttribute("aria-label") ?? "";
+  svg.setAttribute("aria-label", `${label} Use + and − to zoom.${zoomedIn ? " Use the arrow keys to move the view." : ""}`);
 }
 
 // The address keeps working for ?chapter=<number>, ?date=YYYY-MM-DD, ?news=<news id> and
@@ -1035,7 +1026,7 @@ function openVote(origin: HTMLElement | null = null): void {
   }
   voteResults = savedGuess !== null;
   voteError = "";
-  if (voteLoad === "idle" && !voteTotals) void loadVoteTotals();
+  if (voteLoad !== "loading" && !voteTotals) void loadVoteTotals();
   renderVote();
   window.scrollTo(0, 0);
   if (voteBody) voteBody.scrollTop = 0;
@@ -1112,6 +1103,8 @@ function openStoryList(open: boolean): void {
 function setItem(item: NewsItem): void {
   const focused = fitPlayers || manual !== 1;
   const fallback = manual > 1 ? manual : 2;
+  chapterIndex = null;
+  storyListOpen = false;
   itemId = item.id;
   companyId = null;
   day = item.date;
@@ -1148,7 +1141,7 @@ function chooseCompany(id: string): void {
     clearCompany();
     return;
   }
-  if (companyId === null) beforeCompany = { itemId, fitPlayers, manual, pan };
+  if (companyId === null) beforeCompany = { itemId, chapterIndex, storyListOpen, fitPlayers, manual, pan };
   chapterIndex = null;
   storyListOpen = false;
   companyId = id;
@@ -1160,7 +1153,7 @@ function chooseCompany(id: string): void {
 function clearCompany(): void {
   companyId = null;
   if (beforeCompany) {
-    ({ itemId, fitPlayers, manual, pan } = beforeCompany);
+    ({ itemId, chapterIndex, storyListOpen, fitPlayers, manual, pan } = beforeCompany);
     beforeCompany = null;
   } else {
     itemId = null;
@@ -1217,7 +1210,7 @@ document.addEventListener("click", (event) => {
     focusVisible('[data-bind="story-title"]');
   } else if (action === "timeline-start") {
     const first = timelineEvents[0];
-    if (!desktopLayout.matches && chapterIndex !== null) goToChapter(0);
+    if (chapterIndex !== null) goToChapter(0);
     else if (first) selectItem(first.id);
   } else if (action === "earlier") {
     step(-1);
@@ -1249,7 +1242,9 @@ document.addEventListener("click", (event) => {
   if (control.dataset.zoom === "fit") {
     const toWhole = fitPlayers || manual !== 1;
     resetZoom(!toWhole);
-    if (!toWhole && !fitPlayers) manual = 2;
+    if (!toWhole && (!fitPlayers || (layoutsReady && cameraView(1).z <= cameraView(1, []).z))) {
+      manual = 2;
+    }
     render();
   }
 });
@@ -1321,7 +1316,6 @@ function startTimelineScrub(pointerId: number): void {
   // Hold the mapping still under the pointer, including when a glide was interrupted.
   if (timelineFrame !== null) cancelAnimationFrame(timelineFrame);
   timelineFrame = null;
-  glideHandleX = undefined;
   timelineTarget = visibleTimeline;
 }
 
@@ -1344,17 +1338,8 @@ for (const slider of document.querySelectorAll<HTMLInputElement>("[data-slider]"
     sliderTo(scale.dateOf(place));
   };
   const line = slider.closest<HTMLElement>("[data-timeline]");
-  let press: { id: number; x: number; y: number; dragging: boolean; rail: boolean; dot?: HTMLElement } | null = null;
-  slider.addEventListener("input", () => {
-    // A native range input can fire during a phone tap, before pointerup. Only the
-    // rail's pointer handlers should change the date for that gesture.
-    if (press?.rail) {
-      const painted = line?.style.getPropertyValue("--timeline-current");
-      if (painted) slider.value = String(Math.round(parseFloat(painted) * 100));
-      return;
-    }
-    scrubTo(Number(slider.value) / 100);
-  });
+  let press: { id: number; x: number; y: number; dragging: boolean } | null = null;
+  slider.addEventListener("input", () => scrubTo(Number(slider.value) / 100));
   slider.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0 || !desktopLayout.matches) return;
     startTimelineScrub(event.pointerId);
@@ -1374,25 +1359,9 @@ for (const slider of document.querySelectorAll<HTMLInputElement>("[data-slider]"
   if (!line) continue;
   line.addEventListener("pointerdown", (event) => {
     if (press || !event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
-    const rail = !desktopLayout.matches && event.target === slider;
-    const control = rail ? slider : event.target.closest<HTMLButtonElement>(".timeline-dot");
+    const control = event.target.closest<HTMLButtonElement>(".timeline-dot");
     if (!control) return;
-    // On phone, wait for the release to distinguish a nearest-dot tap from a calendar drag.
-    if (rail) event.preventDefault();
-    // Remember the mark under the finger before another glide frame moves the dots.
-    let dot: HTMLElement | undefined;
-    if (rail) {
-      const x = event.clientX - line.getBoundingClientRect().left;
-      let distance = Infinity;
-      for (const candidate of line.querySelectorAll<HTMLElement>(".timeline-dot")) {
-        if (!candidate.offsetHeight) continue;
-        const gap = Math.abs(timelineDotX(candidate) - x);
-        if (gap >= distance) continue;
-        distance = gap;
-        dot = candidate;
-      }
-    }
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, rail, dot };
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
     control.setPointerCapture(event.pointerId);
   });
   line.addEventListener("pointermove", (event) => {
@@ -1409,12 +1378,7 @@ for (const slider of document.querySelectorAll<HTMLInputElement>("[data-slider]"
     if (width > 0) scrubTo(Math.max(0, Math.min(100, 100 * (event.clientX - left) / width)));
   });
   const endPress = (event: PointerEvent) => {
-    if (event.pointerId === press?.id) {
-      const dot = !press.dragging && event.type === "pointerup" ? press.dot : undefined;
-      press = null;
-      if (dot?.dataset.news) selectItem(dot.dataset.news);
-      else if (dot?.dataset.chapter) goToChapter(Number(dot.dataset.chapter) - 1);
-    }
+    if (event.pointerId === press?.id) press = null;
     if (event.pointerId === scrubPointer) {
       scrubPointer = null;
       updateTimeline(true);
@@ -1445,20 +1409,23 @@ for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
   const centre = { x: 50, y: 50 };
   const framePoint = (x: number, y: number) => {
     const box = svg.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return centre;
     return { x: 100 * (x - box.left) / box.width, y: 100 * (y - box.top) / box.height };
   };
   const zoom = (factor: number, from = centre, to = from): void => {
     if (!layoutsReady) return;
-    const view = cameraView(manual);
-    const whole = cameraView(1, []);
+    const bubbles = bubblesForDate(day);
+    const players = fitPlayers ? playersNow() : [];
+    const view = dayView(bubbles, players, manual, day, burst?.date, peakBubbles);
+    const whole = dayView(bubbles, [], 1, day, burst?.date, peakBubbles);
     const shown = panView(view, clampPan(view, pan));
     const next = zoomBy(shown, factor, from, to, whole.z);
     if (next.z === whole.z) {
       resetZoom();
     } else {
       // The manual factor multiplies the current automatic fit, not the previous zoom.
-      manual = next.z / cameraView(1).z;
-      const base = cameraView(manual);
+      manual = next.z / dayView(bubbles, players, 1, day, burst?.date, peakBubbles).z;
+      const base = dayView(bubbles, players, manual, day, burst?.date, peakBubbles);
       pan = clampPan(base, { dx: next.cx - base.cx, dy: next.cy - base.cy });
     }
     drawBubble(true);
@@ -1482,7 +1449,8 @@ for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
   });
   svg.addEventListener("wheel", (event) => {
     event.preventDefault();
-    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? svg.clientHeight : 1);
+    const pageHeight = event.deltaMode === 2 ? svg.getBoundingClientRect().height || window.innerHeight : 1;
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : pageHeight);
     if (pixels !== 0) zoom(Math.exp(-pixels * 0.002), framePoint(event.clientX, event.clientY));
   }, { passive: false });
   svg.addEventListener("keydown", (event) => {
@@ -1494,9 +1462,9 @@ for (const svg of document.querySelectorAll<SVGSVGElement>("[data-bubble]")) {
       chooseCompany(id);
       return;
     }
-    if (event.key === "+" || event.key === "-") {
+    if (event.key === "+" || event.key === "=" || event.key === "-") {
       event.preventDefault();
-      zoom(event.key === "+" ? 1.25 : 1 / 1.25);
+      zoom(event.key === "-" ? 1 / 1.25 : 1.25);
       return;
     }
     let dx = 0;
@@ -1663,10 +1631,6 @@ if (startsOnVote || resumesVote) openVote();
 render();
 void prepareLayouts().catch((error: unknown) => console.error(error));
 
-function timelineDotX(dot: HTMLElement): number {
-  return dot.offsetLeft + parseFloat(dot.style.getPropertyValue("--dot-center"));
-}
-
 // Keep isolated targets 44px wide and split crowded targets at their midpoint.
 function placeTimelineDots(inner: HTMLElement): void {
   if (!inner.clientWidth) return;
@@ -1675,30 +1639,14 @@ function placeTimelineDots(inner: HTMLElement): void {
     .map((dot) => ({ dot, x: Number.parseFloat(dot.style.left) * inner.clientWidth / 100 }))
     .sort((a, b) => a.x - b.x);
   // Fan out coincident or nearly coincident dots so each has its own reachable centre.
-  const phoneZoom = !desktopLayout.matches && timelineZoomed && chapterIndex === null;
-  const spacing = phoneZoom ? Math.min(44, inner.clientWidth / Math.max(1, dots.length - 1)) : 10;
-  let start = 0;
-  let end = inner.clientWidth;
-  if (phoneZoom && dots.length > 0) {
-    const rail = inner.querySelector("[data-slider]")?.getBoundingClientRect();
-    const left = inner.getBoundingClientRect().left;
-    if (rail) {
-      const first = Math.max(start, rail.left - left + 22);
-      const last = Math.min(end, rail.right - left - 22);
-      // When the rail fits full targets, keep the ends reachable too.
-      if (last - first >= 44 * (dots.length - 1)) {
-        start = first;
-        end = last;
-      }
-    }
-  }
+  const spacing = 10;
   dots.forEach((entry, index) => {
     const previous = dots[index - 1];
-    entry.x = previous ? Math.max(entry.x, previous.x + spacing) : Math.max(entry.x, start);
+    entry.x = previous ? Math.max(entry.x, previous.x + spacing) : Math.max(entry.x, 0);
   });
   for (let index = dots.length - 1; index >= 0; index--) {
     const next = dots[index + 1];
-    dots[index].x = Math.min(dots[index].x, next ? next.x - spacing : end);
+    dots[index].x = Math.min(dots[index].x, next ? next.x - spacing : inner.clientWidth);
   }
   dots.forEach(({ dot, x }, index) => {
     const previous = dots[index - 1];
@@ -1714,7 +1662,7 @@ function placeTimelineDots(inner: HTMLElement): void {
 
 // Measure wrapped titles and keep them clear of the flag and the burst line.
 function placeTimelineLabels(): void {
-  const inner = document.querySelector<HTMLElement>("[data-timeline]");
+  const inner = timelineInner;
   if (!inner?.clientWidth) return;
   const story = document.body.dataset.mode === "story";
   const selected = itemId ?? latestOnOrBefore(ordered, day)?.id;
@@ -1777,7 +1725,6 @@ function placeTimelineLabels(): void {
 
 desktopLayout.addEventListener("change", mountTimeline);
 window.addEventListener("resize", drawTimeline);
-const timelineInner = document.querySelector<HTMLElement>("[data-timeline]");
 if (timelineInner) new ResizeObserver(drawTimeline).observe(timelineInner);
 window.addEventListener("resize", fitDesktopStoryTitle);
 document.fonts.ready.then(() => {
@@ -1862,7 +1809,6 @@ function showSheetState(sheet: HTMLElement, state: SheetState): void {
   const handle = sheet.querySelector<HTMLButtonElement>("[data-sheet-handle]");
   handle?.setAttribute("aria-expanded", String(state === "open"));
   handle?.setAttribute("aria-label", state === "open" ? "Show less" : "Show more");
-  drawTimeline();
 }
 
 for (const sheet of document.querySelectorAll<HTMLElement>("[data-sheet]")) {

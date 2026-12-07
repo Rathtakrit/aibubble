@@ -1,8 +1,15 @@
-import { companies, deals, LAST_DAY, useDataset, values } from "../lib/data.ts";
-import type { DatasetId } from "../lib/data.ts";
+import type { Company, Deal, ValuePoint } from "../lib/data-state.ts";
 import { dayLayouts } from "../lib/layout.ts";
 
-self.onmessage = (event: MessageEvent<DatasetId>) => {
-  useDataset(event.data);
-  self.postMessage(dayLayouts(companies, values, deals, LAST_DAY));
+export type LayoutRequest = {
+  companies: Company[];
+  values: ValuePoint[];
+  deals: Deal[];
+  firstDay: string;
+  lastDay: string;
+};
+
+self.onmessage = (event: MessageEvent<LayoutRequest>) => {
+  const { companies, values, deals, firstDay, lastDay } = event.data;
+  self.postMessage(dayLayouts(companies, values, deals, lastDay, firstDay));
 };
