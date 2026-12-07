@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <clipPath id="bubble-frame-clip">
+      <circle cx="50" cy="50" r="43" />
+    </clipPath>
+  </defs>
+  <circle cx="50" cy="50" r="46" fill="#F5EFE3" stroke="#1B1A17" stroke-width="6" />
+  <g clip-path="url(#bubble-frame-clip)">
+    <g fill="none" stroke-linecap="round" stroke-width="6">
+      <path d="M 28 30 Q 52 38 77 60" stroke="#1E3A8A" />
+      <path d="M 21 59 Q 48 50 77 60" stroke="#C2410C" />
+      <path d="M 48 70 Q 65 68 77 60" stroke="#0F766E" />
+    </g>
+    <g fill="#ECE4D5" stroke="#1B1A17" stroke-width="3.6">
+      <circle cx="28" cy="30" r="11.5" />
+      <circle cx="52" cy="20" r="7.2" />
+      <circle cx="71" cy="35" r="10.5" />
+      <circle cx="77" cy="60" r="7.5" />
+      <circle cx="48" cy="70" r="12" />
+      <circle cx="21" cy="59" r="9.5" />
+    </g>
+  </g>
+</svg>
