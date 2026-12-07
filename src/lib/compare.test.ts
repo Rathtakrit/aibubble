@@ -2,7 +2,26 @@
 import test from "node:test";
 // @ts-expect-error node:assert has no types in this repo
 import assert from "node:assert/strict";
-import { datasets, changeLine, comparisonLine, percentDifference, formatTotal, labelsOverlap, moments, momentOptions, packedOn, totalOn } from "./compare.ts";
+import {
+  datasets,
+  changeLine,
+  comparisonLine,
+  formatCompareQuery,
+  formatTotal,
+  growthLine,
+  growthSeries,
+  labelsOverlap,
+  moments,
+  momentOptions,
+  nearestGrowthPoint,
+  packedOn,
+  parseCompareQuery,
+  percentDifference,
+  recordedDates,
+  resolveSideDate,
+  topShare,
+  totalOn,
+} from "./compare.ts";
 import type { CompareDataset } from "./compare.ts";
 
 const source = "https://example.com/sample";
@@ -159,4 +178,127 @@ test("real snapshots have three sourced, contained frames at every moment", () =
       }
     }
   }
+});
+
+test("recordedDates and resolveSideDate handle moments, AI peak, valid dates, and unknown dates", () => {
+  const ai = datasets[0];
+  const dates = recordedDates(ai);
+  assert.equal(dates[0], "2017-12-31");
+  assert.equal(dates.includes("2022-12-31"), true);
+  assert.equal(resolveSideDate(ai, { kind: "moment", moment: "peak" }), moments(ai).latest);
+  assert.equal(resolveSideDate(ai, { kind: "date", date: "2022-12-31" }), "2022-12-31");
+  assert.equal(resolveSideDate(ai, { kind: "date", date: "2022-11-30" }), "2021-12-31");
+  assert.equal(resolveSideDate(ai, { kind: "date", date: "1990-01-01" }), "2017-12-31");
+});
+
+test("growthSeries computes multiples, peak ratios, burst offsets, CAGR, and short-span guards", () => {
+  const synth: CompareDataset = {
+    id: "dotcom",
+    burst: { date: "2002-01-01", source },
+    companies: [{ id: "a", name: "A", kind: "listed", first_mention: "2000-01-01", source }],
+    values: [
+      { company: "a", date: "2000-01-01", value_usd_bn: 100 },
+      { company: "a", date: "2000-02-01", value_usd_bn: 150 },
+      { company: "a", date: "2001-01-01", value_usd_bn: 200 },
+      { company: "a", date: "2003-01-01", value_usd_bn: 400 },
+      { company: "a", date: "2004-01-01", value_usd_bn: 200 },
+    ].map((point) => ({ ...point, what: "sample", source })),
+  };
+  const fourX = growthSeries(synth, "2003-01-01");
+  assert.equal(fourX.multiple, 4);
+  assert.equal(fourX.peakDate, "2003-01-01");
+  assert.equal(fourX.chosen?.pctOfPeak, 100);
+  assert.ok(Math.abs((fourX.cagrPct ?? 0) - 58.74) < 0.2);
+  assert.ok(Math.abs((fourX.doublingYears ?? 0) - 1.5) < 0.05);
+  assert.ok((fourX.burstYearsFromStart ?? 0) > 1.99 && (fourX.burstYearsFromStart ?? 0) < 2.01);
+  assert.ok((fourX.burstYearsFromPeak ?? 0) < -0.99 && (fourX.burstYearsFromPeak ?? 0) > -1.01);
+
+  const shortSpan = growthSeries(synth, "2000-02-01");
+  assert.equal(shortSpan.multiple, 1.5);
+  assert.equal(shortSpan.cagrPct, null);
+  assert.equal(shortSpan.doublingYears, null);
+
+  const zeroStart: CompareDataset = {
+    id: "ai",
+    companies: [{ id: "late", name: "Late", kind: "private", first_mention: "2022-01-01", source }],
+    values: [{ company: "late", date: "2022-01-01", value_usd_bn: 50, what: "sample", source }],
+  };
+  const late = growthSeries(zeroStart, "2022-01-01", ["2020-01-01", "2022-01-01"]);
+  assert.equal(late.multiple, null);
+  assert.equal(late.cagrPct, null);
+  assert.equal(late.points[0].total, 0);
+  assert.equal(late.points[1].pctOfPeak, 100);
+});
+
+test("real datasets preserve burst order relative to peak and accurate growthLine phrasing", () => {
+  const [ai, dotcom, housing] = datasets;
+  const aiLatest = growthSeries(ai, moments(ai).latest!);
+  const dotcomPeak = growthSeries(dotcom, moments(dotcom).peak!);
+  const housingPeak = growthSeries(housing, moments(housing).peak!);
+
+  assert.equal(aiLatest.burstDate, null);
+  assert.ok((dotcomPeak.burstYearsFromPeak ?? 0) < 0, "Dot-com burst happened before its Oct 2000 total peak");
+  assert.ok((housingPeak.burstYearsFromPeak ?? 0) > 0, "Housing burst happened after its Feb 2007 total peak");
+
+  assert.match(growthLine(aiLatest, dotcomPeak), /^A grew \d+% a year on average; B grew \d+% a year on average$/);
+  const aiStart = growthSeries(ai, moments(ai).start!);
+  assert.equal(growthLine(aiStart, housingPeak), "A is at its start; B grew 13% a year on average");
+
+  const empty = growthSeries({ ...ai, companies: [] }, moments(ai).latest!);
+  assert.equal(growthLine(empty, dotcomPeak), "Pick at least one company for A");
+  assert.equal(growthLine(aiLatest, empty), "Pick at least one company for B");
+});
+
+test("topShare and nearestGrowthPoint compute concentration and closest x point", () => {
+  assert.equal(topShare([{ value: 50 }, { value: 30 }, { value: 20 }]), null);
+  assert.equal(topShare([{ value: 10 }, { value: 60 }, { value: 15 }, { value: 15 }]), 90);
+  const series = growthSeries(datasets[2], moments(datasets[2]).peak!).points;
+  const closest = nearestGrowthPoint(series, 0, (point) => point.yearsFromPeak);
+  assert.equal(closest?.date, moments(datasets[2]).peak);
+  assert.equal(nearestGrowthPoint([], 0, () => 0), null);
+});
+
+test("parseCompareQuery and formatCompareQuery round-trip cleanly and reject invalid inputs", () => {
+  const parsed = parseCompareQuery("?a=ai:2022-12-31&b=housing:peak&m=growth&g=peak&pa=nvidia,microsoft");
+  assert.deepEqual(parsed, {
+    sides: [
+      { dataset: "ai", pick: { kind: "date", date: "2022-12-31" }, players: ["nvidia", "microsoft"] },
+      { dataset: "housing", pick: { kind: "moment", moment: "peak" } },
+    ],
+    measure: "growth",
+    growthView: "peak",
+  });
+  assert.equal(
+    formatCompareQuery(
+      {
+        sides: parsed!.sides!,
+        measure: "growth",
+        growthView: "peak",
+      },
+      false,
+    ),
+    "?a=ai:2022-12-31&b=housing:peak&m=growth&g=peak&pa=nvidia,microsoft",
+  );
+  assert.equal(
+    formatCompareQuery(
+      {
+        sides: [
+          { dataset: "ai", pick: { kind: "moment", moment: "lowest" } },
+          { dataset: "dotcom", pick: { kind: "moment", moment: "peak" } },
+        ],
+        measure: "size",
+        growthView: "indexed",
+      },
+      true,
+    ),
+    "",
+  );
+  assert.equal(parseCompareQuery("?a=evil:hack&b=dotcom:1800-01-01&m=bogus&g=nope"), null);
+  const badPlayers = parseCompareQuery("?a=ai:latest&pa=../../etc");
+  assert.deepEqual(badPlayers, {
+    sides: [
+      { dataset: "ai", pick: { kind: "moment", moment: "latest" } },
+      { dataset: "dotcom", pick: { kind: "moment", moment: "peak" } },
+    ],
+  });
 });

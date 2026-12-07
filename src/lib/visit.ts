@@ -6,9 +6,16 @@
 export type VisitStorage = Pick<Storage, "getItem" | "setItem">;
 type VisitZoom = "whole" | "focused";
 
+type VisitCompareSide = {
+  dataset: string;
+  moment: string;
+  date?: string;
+};
+
 type VisitCompare = {
-  sides: { dataset: string; moment: string }[];
+  sides: VisitCompareSide[];
   measure: string;
+  growthView?: string;
 };
 
 export type Visit = {
@@ -49,8 +56,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isCompare(value: unknown): value is VisitCompare {
   if (!isRecord(value) || typeof value.measure !== "string" || !Array.isArray(value.sides)) return false;
+  if (value.growthView !== undefined && typeof value.growthView !== "string") return false;
   return value.sides.every((side) =>
-    isRecord(side) && typeof side.dataset === "string" && typeof side.moment === "string");
+    isRecord(side)
+    && typeof side.dataset === "string"
+    && typeof side.moment === "string"
+    && (side.date === undefined || typeof side.date === "string"));
 }
 
 function isVisit(value: unknown): value is Visit {
