@@ -3,7 +3,7 @@ import { dayLayouts } from "../lib/layout.ts";
 
 export type LayoutRequest = {
   companies: Company[];
-  values: ValuePoint[];
+  values: readonly ValuePoint[];
   deals: Deal[];
   firstDay: string;
   lastDay: string;

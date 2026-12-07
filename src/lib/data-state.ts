@@ -14,11 +14,11 @@ export type Company = {
 };
 
 export type ValuePoint = {
-  company: string;
-  date: string;
-  value_usd_bn: number;
-  what: string;
-  source: string;
+  readonly company: string;
+  readonly date: string;
+  readonly value_usd_bn: number;
+  readonly what: string;
+  readonly source: string;
 };
 
 export type Deal = {
@@ -57,7 +57,7 @@ export type Dataset = {
   id: DatasetId;
   status: DataStatus;
   companies: Company[];
-  values: ValuePoint[];
+  values: readonly ValuePoint[];
   deals: Deal[];
   news: NewsItem[];
   kinds: DealKind[];
@@ -81,10 +81,16 @@ export function companiesOf(file: { items: unknown[] }): Company[] {
   return file.items as unknown as Company[];
 }
 
+export function valuesOf(file: { items: unknown[] }): readonly ValuePoint[] {
+  const items = file.items as unknown as ValuePoint[];
+  for (const point of items) Object.freeze(point);
+  return Object.freeze(items);
+}
+
 export let datasetId: DatasetId = "ai";
 export let status: DataStatus = "draft";
 export let companies: Company[] = [];
-export let values: ValuePoint[] = [];
+export let values: readonly ValuePoint[] = Object.freeze([]);
 export let deals: Deal[] = [];
 export let news: NewsItem[] = [];
 export let kinds: DealKind[] = [];
@@ -131,32 +137,54 @@ function utcDay(date: string): number {
 }
 
 type IndexedPoint = { date: string; day: number; value: number; point: ValuePoint };
-const valueIndexCache = new WeakMap<ValuePoint[], Map<string, IndexedPoint[]>>();
+const valueIndexCache = new WeakMap<readonly ValuePoint[], Map<string, IndexedPoint[]>>();
 
-function companyPoints(points: ValuePoint[], companyId: string): IndexedPoint[] | undefined {
-  let index = valueIndexCache.get(points);
-  if (!index) {
-    index = new Map();
-    for (const point of points) {
-      const entry: IndexedPoint = {
-        date: point.date,
-        day: utcDay(point.date),
-        value: point.value_usd_bn,
-        point,
-      };
-      const list = index.get(point.company);
-      if (list) list.push(entry);
-      else index.set(point.company, [entry]);
-    }
-    for (const list of index.values()) {
-      list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-    }
-    valueIndexCache.set(points, index);
-  }
-  return index.get(companyId);
+function toIndexedPoint(point: ValuePoint): IndexedPoint {
+  return {
+    date: point.date,
+    day: utcDay(point.date),
+    value: point.value_usd_bn,
+    point,
+  };
 }
 
-export function valueOn(points: ValuePoint[], companyId: string, date: string): number | null {
+function compareIndexedPoints(a: IndexedPoint, b: IndexedPoint): number {
+  return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+}
+
+function indexPoints(points: readonly ValuePoint[]): Map<string, IndexedPoint[]> {
+  const index = new Map<string, IndexedPoint[]>();
+  for (const point of points) {
+    const entry = toIndexedPoint(point);
+    const list = index.get(point.company);
+    if (list) list.push(entry);
+    else index.set(point.company, [entry]);
+  }
+  for (const list of index.values()) {
+    list.sort(compareIndexedPoints);
+  }
+  return index;
+}
+
+function companyPoints(points: readonly ValuePoint[], companyId: string): IndexedPoint[] | undefined {
+  if (Object.isFrozen(points)) {
+    let index = valueIndexCache.get(points);
+    if (index) return index.get(companyId);
+    if (points.every((point) => Object.isFrozen(point))) {
+      index = indexPoints(points);
+      valueIndexCache.set(points, index);
+      return index.get(companyId);
+    }
+  }
+  const own: IndexedPoint[] = [];
+  for (const point of points) {
+    if (point.company === companyId) own.push(toIndexedPoint(point));
+  }
+  own.sort(compareIndexedPoints);
+  return own.length > 0 ? own : undefined;
+}
+
+export function valueOn(points: readonly ValuePoint[], companyId: string, date: string): number | null {
   const own = companyPoints(points, companyId);
   if (!own || own.length === 0) return null;
   if (date <= own[0].date) return own[0].value;
@@ -178,7 +206,7 @@ export function valueOn(points: ValuePoint[], companyId: string, date: string): 
   return before.value + ((after.value - before.value) * (utcDay(date) - before.day)) / span;
 }
 
-export function valuePointOn(points: ValuePoint[], companyId: string, date: string): ValuePoint | null {
+export function valuePointOn(points: readonly ValuePoint[], companyId: string, date: string): ValuePoint | null {
   const own = companyPoints(points, companyId);
   if (!own || own.length === 0) return null;
   if (date < own[0].date) return own[0].point;

@@ -827,6 +827,49 @@ test('No console errors', async ({ page, isMobile }) => {
   expect(errors).toEqual([]);
 });
 
+test('Favicon icons across all pages without console errors', async ({ page }) => {
+  const errors = recordErrors(page);
+  const faviconResponses: Array<{ url: string; status: number }> = [];
+  page.on('response', response => {
+    const pathname = new URL(response.url()).pathname;
+    if (pathname === '/favicon.ico' || pathname === '/favicon.svg') {
+      faviconResponses.push({ url: response.url(), status: response.status() });
+    }
+  });
+
+  for (const [href, contentType] of [
+    ['/favicon.ico', /^image\/(?:x-icon|vnd\.microsoft\.icon)\b/i],
+    ['/favicon.svg', /^image\/svg\+xml\b/i],
+  ] as const) {
+    const response = await page.request.get(href);
+    expect(response.status(), `${href} should return HTTP 200`).toBe(200);
+    expect(response.headers()['content-type'] ?? '', `${href} content-type`).toMatch(contentType);
+    expect((await response.body()).byteLength, `${href} should have a non-empty body`).toBeGreaterThan(0);
+  }
+
+  for (const path of ['/', '/past/dotcom', '/past/housing', '/compare', '/does-not-exist']) {
+    await test.step(path, async () => {
+      const before = errors.length;
+      const response = await page.goto(path);
+      expect(response?.status(), `${path} status`).toBe(path === '/does-not-exist' ? 404 : 200);
+      await page.waitForLoadState('networkidle');
+
+      await expect(page.locator('head link[rel="icon"][href="/favicon.ico"][sizes="32x32"]')).toHaveCount(1);
+      await expect(page.locator('head link[rel="icon"][href="/favicon.svg"][type="image/svg+xml"]')).toHaveCount(1);
+
+      const expected404Prefix = `${new URL('/does-not-exist', page.url()).href}: Failed to load resource: the server responded with a status of 404`;
+      const stepErrors = errors.slice(before).filter(
+        entry => !(path === '/does-not-exist' && entry.startsWith(expected404Prefix)),
+      );
+      expect(stepErrors, `Console/page errors on ${path}`).toEqual([]);
+    });
+  }
+
+  for (const { url, status } of faviconResponses) {
+    expect(status, `Browser favicon request ${url}`).toBeLessThan(400);
+  }
+});
+
 test('Phone Compare keeps its heading hidden at 390x844', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Measures the phone Compare heading');
   await page.setViewportSize({ width: 390, height: 844 });
