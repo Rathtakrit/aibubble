@@ -144,7 +144,7 @@ function eachDay(first: string, last: string): string[] {
 }
 
 // The latest day the data mentions, never before the first day.
-function lastDayOf(companies: Company[], values: ValuePoint[], deals: Deal[]): string {
+function lastDayOf(companies: Company[], values: readonly ValuePoint[], deals: Deal[]): string {
   let last = FIRST_DAY;
   for (const company of companies) if (company.first_mention > last) last = company.first_mention;
   for (const point of values) if (point.date > last) last = point.date;
@@ -700,7 +700,7 @@ function glide(
 // each day starts from the day before so positions change a little and never jump.
 export function dayLayouts(
   companies: Company[],
-  values: ValuePoint[],
+  values: readonly ValuePoint[],
   deals: Deal[],
   lastDay: string = lastDayOf(companies, values, deals),
   firstDay: string = FIRST_DAY,
@@ -908,7 +908,7 @@ function clampDate(date: string, layout: DayLayouts): string {
 export function bubblesOn(
   date: string,
   companies: Company[],
-  values: ValuePoint[],
+  values: readonly ValuePoint[],
   deals: Deal[] = [],
   layout: DayLayouts = dayLayouts(companies, values, deals),
 ): Bubble[] {
@@ -1081,7 +1081,7 @@ type DealGroup = {
 export function arrowsOn(
   date: string,
   companies: Company[],
-  values: ValuePoint[],
+  values: readonly ValuePoint[],
   deals: Deal[],
   layout: DayLayouts = dayLayouts(companies, values, deals),
   precomputedBubbles?: Bubble[],

@@ -8,7 +8,7 @@ import type { Company, DatasetId, ValuePoint } from "./data-state.ts";
 import { dayLayouts, formatValue } from "./layout.ts";
 import { FIRST_DAY } from "./timeline.ts";
 
-export type CompareDataset = { id: DatasetId; companies: Company[]; values: ValuePoint[] };
+export type CompareDataset = { id: DatasetId; companies: Company[]; values: readonly ValuePoint[] };
 export type Moment = "peak" | "start" | "lowest" | "latest";
 export const datasets: CompareDataset[] = [
   { id: "ai", companies: aiCompanies.items as Company[], values: aiValues.items as ValuePoint[] },

@@ -16,6 +16,7 @@ import {
   useDataset,
   valueOn,
   valuePointOn,
+  values,
 } from "./data.ts";
 import type { Company, ValuePoint } from "./data.ts";
 import { FIRST_DAY } from "./timeline.ts";
@@ -175,5 +176,48 @@ test("a set's first, second and third deal kind take the three money-line colour
   // A kind the set does not list is drawn in the quiet ink colour.
   assert.equal(kindColour("chip"), "ink-2");
 
+  useDataset("ai");
+});
+
+test("valueOn and valuePointOn do not cache unfrozen value arrays across mutations", () => {
+  const mutablePoints = [
+    { company: "a", date: "2020-01-01", value_usd_bn: 100, what: "start", source },
+    { company: "a", date: "2020-01-11", value_usd_bn: 200, what: "end", source },
+  ];
+  assert.equal(valueOn(mutablePoints, "a", "2020-01-06"), 150);
+  assert.equal(valuePointOn(mutablePoints, "a", "2020-01-06")?.value_usd_bn, 100);
+
+  mutablePoints[0].value_usd_bn = 160;
+  mutablePoints.push({ company: "a", date: "2020-01-05", value_usd_bn: 180, what: "mid", source });
+
+  assert.equal(valueOn(mutablePoints, "a", "2020-01-05"), 180);
+  assert.equal(valueOn(mutablePoints, "a", "2020-01-08"), 190);
+  assert.equal(valuePointOn(mutablePoints, "a", "2020-01-06")?.what, "mid");
+  assert.equal(valuePointOn(mutablePoints, "a", "2020-01-02")?.value_usd_bn, 160);
+  assert.equal(Object.isFrozen(mutablePoints), false);
+});
+
+test("valueOn and valuePointOn do not cache shallow-frozen arrays with mutable elements", () => {
+  const mutablePoint = { company: "a", date: "2020-01-01", value_usd_bn: 100, what: "start", source };
+  const shallow = Object.freeze([mutablePoint]);
+  assert.equal(valueOn(shallow, "a", "2020-01-01"), 100);
+  assert.equal(valuePointOn(shallow, "a", "2020-01-01")?.value_usd_bn, 100);
+
+  mutablePoint.value_usd_bn = 250;
+  assert.equal(valueOn(shallow, "a", "2020-01-01"), 250);
+  assert.equal(valuePointOn(shallow, "a", "2020-01-01")?.value_usd_bn, 250);
+  assert.equal(Object.isFrozen(mutablePoint), false);
+});
+
+test("dataset values arrays and their points are frozen for ai, dotcom and housing", () => {
+  for (const id of ["ai", "dotcom", "housing"] as const) {
+    useDataset(id);
+    assert.equal(Object.isFrozen(values), true, `${id} values array should be frozen`);
+    assert.equal(
+      values.every((point) => Object.isFrozen(point)),
+      true,
+      `every point in ${id} values should be frozen`,
+    );
+  }
   useDataset("ai");
 });
