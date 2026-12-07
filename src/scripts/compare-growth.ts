@@ -23,7 +23,6 @@ type PlotState = {
   yKey: "multiple" | "total" | "pctOfPeak";
   scrubX: number | null;
   steps: number[];
-  axisFont: number;
   scrubLayer: SVGGElement;
 };
 
@@ -71,7 +70,6 @@ function pyOf(value: number, yMax: number, top: number, bottom: number): number 
 
 function addSummarySpan(parent: HTMLElement, sideLabel: string, detail: string, colorVar: string): void {
   const item = document.createElement("span");
-  item.className = "growth-readout-item";
   const badge = document.createElement("strong");
   badge.style.color = colorVar;
   badge.textContent = `${sideLabel}:`;
@@ -215,14 +213,14 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
   svg.replaceChildren();
 
   const unitsPerPixel = 620 / Math.max(280, drawingWidth);
-  const axisFont = Math.min(20, Math.max(12, 11.5 * unitsPerPixel));
-  const labelFont = Math.min(21, Math.max(12.5, 12 * unitsPerPixel));
+  const axisFont = Math.min(18, Math.max(12, 10.5 * unitsPerPixel));
+  const labelFont = Math.min(18.5, Math.max(12.5, 11 * unitsPerPixel));
   const compact = drawingWidth < 460;
   const plot = {
-    left: Math.round(58 * Math.min(1.26, Math.max(1, unitsPerPixel * 0.72))),
+    left: Math.round(58 * Math.min(1.38, Math.max(1, unitsPerPixel * 0.8))),
     right: 604,
-    top: 32,
-    bottom: 356,
+    top: 34,
+    bottom: 344,
   };
 
   const xKey = view === "peak" ? "yearsFromPeak" : "yearsFromStart";
@@ -321,7 +319,7 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     }));
     svg.append(svgEl("text", {
       x: plot.right,
-      y: plot.bottom + 39,
+      y: plot.bottom + 44,
       "text-anchor": "end",
       fill: "var(--ink-2)",
       "font-size": Math.max(11, axisFont * 0.9),
@@ -453,7 +451,6 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     yKey,
     scrubX: existing?.options.view === view ? existing.scrubX : null,
     steps,
-    axisFont,
     scrubLayer,
   };
   plotStates.set(svg, nextState);

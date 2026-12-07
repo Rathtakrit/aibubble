@@ -109,7 +109,7 @@ if (root) {
     }
     if (queryState.measure) measure = queryState.measure;
     if (queryState.growthView) growthView = queryState.growthView;
-  } else {
+  } else if (window.location.search === "") {
     const savedCompare = readVisit(window.location.pathname, visitStorage)?.compare;
     for (const [index, pick] of (savedCompare?.sides ?? []).slice(0, 2).entries()) {
       const side = sides[index];
