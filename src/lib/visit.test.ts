@@ -40,12 +40,23 @@ test("the page's zoom and Compare's picks are saved with its address", () => {
   writeVisit({ address: "/?date=2026-01-05&news=one", zoom: "focused" }, storage);
   writeVisit({
     address: "/compare/",
-    compare: { sides: [{ dataset: "housing", moment: "peak" }, { dataset: "ai", moment: "latest" }], measure: "change" },
+    compare: {
+      sides: [
+        { dataset: "housing", moment: "peak" },
+        { dataset: "ai", moment: "date", date: "2022-12-31" },
+      ],
+      measure: "growth",
+      growthView: "peak",
+    },
   }, storage);
   assert.equal(readVisit("/", storage)?.zoom, "focused");
   assert.deepEqual(readVisit("/compare/", storage)?.compare, {
-    sides: [{ dataset: "housing", moment: "peak" }, { dataset: "ai", moment: "latest" }],
-    measure: "change",
+    sides: [
+      { dataset: "housing", moment: "peak" },
+      { dataset: "ai", moment: "date", date: "2022-12-31" },
+    ],
+    measure: "growth",
+    growthView: "peak",
   });
   assert.equal(readVisit("/", storage)?.compare, undefined);
 });
@@ -102,6 +113,16 @@ test("a broken, empty or foreign entry is ignored, never sent to another host", 
   // A visit to another host is never written, even by mistake.
   writeVisit({ address: "https://example.com/" }, storage);
   assert.equal(storage.items.size, 1);
+  storage.items.set("aibubble.visit./compare", JSON.stringify({
+    address: "/compare/",
+    compare: { sides: [{ dataset: "ai", moment: "latest", date: 123 }], measure: "growth" },
+  }));
+  assert.equal(readVisit("/compare/", storage), null);
+  storage.items.set("aibubble.visit./compare", JSON.stringify({
+    address: "/compare/",
+    compare: { sides: [{ dataset: "ai", moment: "latest" }], measure: "growth", growthView: 42 },
+  }));
+  assert.equal(readVisit("/compare/", storage), null);
 });
 
 test("page names ignore the query, the hash and a trailing slash", () => {
