@@ -23,8 +23,8 @@ export function parseVote(body: unknown, now: Date): Vote | string {
   if (choice !== "already" && choice !== "never" && choice !== "when") return "Unknown guess.";
   if (choice !== "when") return { voter: voter.toLowerCase(), choice, month: null };
   if (typeof month !== "string" || month.length !== 7 || !monthFormat.test(month) ||
-      month < now.toISOString().slice(0, 7) || month > "2036-12") {
-    return "Choose a month from this month through December 2036.";
+      month < now.toISOString().slice(0, 7) || month > "2030-12") {
+    return "Choose a quarter through Q4 2030.";
   }
   return { voter: voter.toLowerCase(), choice, month };
 }
@@ -116,7 +116,7 @@ export async function handle(
     // A fixed line, never the salt's value.
     if (!env.VOTE_SALT || env.VOTE_SALT.length < 32) {
       console.error("vote api: VOTE_SALT is not set");
-      return errorResponse("Guesses can’t be reached right now.", 503);
+      return errorResponse("Guesses can't be reached right now.", 503);
     }
 
     const timestamp = now.toISOString();
@@ -133,6 +133,6 @@ export async function handle(
   } catch (error) {
     // The message only: the request's address and its key never go to the log.
     console.error("vote api:", error instanceof Error ? error.message : error);
-    return errorResponse("Guesses can’t be reached right now.", 503);
+    return errorResponse("Guesses can't be reached right now.", 503);
   }
 }

@@ -3,7 +3,6 @@ title: "The first trillion"
 date: 2023-05-30
 players: [nvidia, microsoft, openai]
 links: []
-look: "Nvidia's bubble is large, Microsoft's is larger, OpenAI's is small, and no money lines are lit."
 sources: [https://www.bbc.co.uk/news/business-65757812, https://www.cbsnews.com/news/nvidia-1-trillion-market-value-becoming-ai-first-chip-company-to-do-so/]
 ---
-On 30 May 2023 Nvidia's market value briefly reaches $1 trillion. Market value is what all of a company's shares are worth together. Nvidia is the first chipmaker to reach that mark. The shares end the day a little below it. The labs that build models like ChatGPT buy Nvidia's chips.
+On 30 May 2023, Nvidia briefly hits a $1 trillion market value, what all its shares are worth. It is the first chipmaker there, selling the chips behind chatbots like ChatGPT.

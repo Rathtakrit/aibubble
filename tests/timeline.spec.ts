@@ -908,7 +908,7 @@ test('Compare guard', async ({ page }) => {
     await page.getByRole('button', { name: 'AI then vs AI now', exact: true }).click();
     await expect(caption).not.toHaveText(before);
     const snapshot = await caption.innerText();
-    await page.getByRole('button', { name: /^Swap(?: A and B)?$/ }).click();
+    await page.getByRole('button', { name: /^Swap(?: sides)?$/ }).click();
     await expect(caption).not.toHaveText(snapshot);
   }
   await page.waitForLoadState('networkidle');

@@ -15,10 +15,14 @@ async function box(locator: Locator, message: string): Promise<Box> {
   return rect!;
 }
 
-for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [360, 780]]) {
+for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844], [360, 780]]) {
   test(`Compare fits at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page);
+    if (width >= 900) {
+      const h1Size = await page.locator('#compare h1').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      expect(h1Size).toBeGreaterThanOrEqual(52);
+    }
 
     const drawing = await box(page.locator('.drawing'), 'Bubble drawing');
     // On phone the result text and actions occupy separate rows (display: contents).
@@ -100,10 +104,10 @@ test('Growth mode respects Players filtering and Sources burst links', async ({ 
   const playersDialog = page.locator('[data-dialog="players"]');
   await expect(playersDialog).toBeVisible();
   await playersDialog.locator('[data-player-toggle="0"]').click();
-  await expect(page.locator('[data-result]')).toHaveText('Pick at least one company for A');
+  await expect(page.locator('[data-result]')).toHaveText('Pick at least one company for AI at Lowest');
 
   await playersDialog.locator('input[data-side="0"]').first().check();
-  await expect(page.locator('[data-result]')).not.toHaveText('Pick at least one company for A');
+  await expect(page.locator('[data-result]')).not.toHaveText('Pick at least one company for AI at Lowest');
   await playersDialog.getByRole('button', { name: 'Close' }).click();
 
   await page.getByRole('button', { name: 'Sources', exact: true }).click();
@@ -119,7 +123,7 @@ test('Size mode bubble readout, exposure isolation, date picker, and Housing pre
   await page.locator('[data-size] [data-exposure="1"] .company').first().click();
   const readout = page.locator('[data-bubble-readout]');
   await expect(readout).toBeVisible();
-  await expect(readout.locator('[data-readout-meta]')).toContainText('of B');
+  await expect(readout.locator('[data-readout-meta]')).toContainText('of Dot-com');
   await expect(readout.locator('[data-readout-source]')).toHaveAttribute('href', /^https:\/\//);
 
   if (isMobile) {
@@ -190,12 +194,12 @@ test('Inflation toggle adjusts Size, Growth, readout, Sources, and URL state', a
   const toggle = page.locator('[data-inflation]');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$4.4T');
-  await expect(page.locator('[data-result]')).toHaveText('A is 14% smaller than B');
+  await expect(page.locator('[data-result]')).toHaveText('AI at Lowest is 14% smaller than Dot-com at Peak');
 
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$8.8T');
-  await expect(page.locator('[data-result]')).toHaveText('A is 41% smaller than B');
+  await expect(page.locator('[data-result]')).toHaveText('AI at Lowest is 41% smaller than Dot-com at Peak');
   expect(page.url()).toContain('i=1');
 
   await page.locator('[data-size] [data-exposure="1"] .company').first().click();
@@ -209,7 +213,7 @@ test('Inflation toggle adjusts Size, Growth, readout, Sources, and URL state', a
   }
 
   await page.getByRole('button', { name: 'Growth', exact: true }).click();
-  await expect(page.locator('[data-result]')).toContainText('B grew 79% a year on average');
+  await expect(page.locator('[data-result]')).toContainText('Dot-com at Peak grew 79% a year on average.');
 
   await page.getByRole('button', { name: 'Sources', exact: true }).click();
   const sources = page.locator('[data-dialog="sources"]');
@@ -225,16 +229,16 @@ test('Inflation toggle adjusts Size, Growth, readout, Sources, and URL state', a
   expect(page.url()).not.toContain('i=1');
 });
 
-for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [360, 780]]) {
-  test(`Inflation ON fits at ${width}x${height} in Size and Growth`, async ({ page }) => {
+for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844], [360, 780]]) {
+  test(`Inflation ON fits at ${width}x${height} in Size, Change %, and Growth`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/compare/?a=ai:lowest&b=dotcom:peak&m=size&i=1');
     await page.evaluate(() => document.fonts.ready.then(() => null));
     await expect(page.locator('[data-inflation]')).toHaveAttribute('aria-pressed', 'true');
 
-    for (const measure of ['Size', 'Growth'] as const) {
-      if (measure === 'Growth') {
-        await page.getByRole('button', { name: 'Growth', exact: true }).click();
+    for (const measure of ['Size', 'Change %', 'Growth'] as const) {
+      if (measure !== 'Size') {
+        await page.getByRole('button', { name: measure, exact: true }).click();
       }
       const targetHeights = await page.locator('.site-header a:visible, main button:visible, .picker summary:visible')
         .evaluateAll(targets => targets.map(target => target.getBoundingClientRect().height));
@@ -260,5 +264,100 @@ test('Inflation URL state boots cleanly and invalid i param falls back', async (
   await page.goto('/compare/?i=bogus');
   await expect(page.locator('[data-inflation]')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$4.4T');
+  expect(errors).toEqual([]);
+});
+
+test('Change % bars grow from the 0% axis without sliding across it', async ({ page, isMobile }) => {
+  await open(page);
+
+  for (const idx of ['0', '1']) {
+    await expect(page.locator(`[data-bar="${idx}"]`)).toHaveAttribute('width', '0');
+    await expect(page.locator(`[data-bar="${idx}"]`)).toHaveAttribute('x', '300');
+  }
+
+  await page.evaluate(() => {
+    type Sample = { x0: number; w0: number; x1: number; w1: number };
+    const win = window as unknown as { __barSamples?: Sample[]; __sampling?: boolean };
+    win.__barSamples = [];
+    win.__sampling = true;
+    const sample = () => {
+      const b0 = document.querySelector('[data-bar="0"]');
+      const b1 = document.querySelector('[data-bar="1"]');
+      if (b0 && b1) {
+        win.__barSamples!.push({
+          x0: Number(b0.getAttribute('x')),
+          w0: Number(b0.getAttribute('width')),
+          x1: Number(b1.getAttribute('x')),
+          w1: Number(b1.getAttribute('width')),
+        });
+      }
+      if (win.__sampling) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+
+  await page.locator('[data-quick="housing"]').click();
+  await page.getByRole('button', { name: 'Change %', exact: true }).click();
+  await page.waitForTimeout(550);
+
+  if (isMobile) await page.locator('[data-side="1"] .picker summary').click();
+  await page.locator('[data-side="1"] [data-moment="lowest"]').click();
+  await page.waitForTimeout(550);
+
+  await page.locator('[data-swap]').click();
+  await page.waitForTimeout(550);
+
+  const samples = await page.evaluate(() => {
+    const win = window as unknown as { __barSamples?: { x0: number; w0: number; x1: number; w1: number }[]; __sampling?: boolean };
+    win.__sampling = false;
+    return win.__barSamples ?? [];
+  });
+  expect(samples.length).toBeGreaterThan(0);
+  for (const s of samples) {
+    expect(Math.abs(s.x0 - 300) < 0.5 || Math.abs(s.x0 + s.w0 - 300) < 0.5, `Bar 0 detached: x=${s.x0}, w=${s.w0}`).toBe(true);
+    expect(Math.abs(s.x1 - 300) < 0.5 || Math.abs(s.x1 + s.w1 - 300) < 0.5, `Bar 1 detached: x=${s.x1}, w=${s.w1}`).toBe(true);
+  }
+
+  const final0 = await page.locator('[data-bar="0"]').evaluate(el => ({ x: Number(el.getAttribute('x')), w: Number(el.getAttribute('width')) }));
+  const final1 = await page.locator('[data-bar="1"]').evaluate(el => ({ x: Number(el.getAttribute('x')), w: Number(el.getAttribute('width')) }));
+  expect(final0.w).toBeGreaterThan(5);
+  expect(final0.x).toBeLessThan(300);
+  expect(Math.abs(final0.x + final0.w - 300)).toBeLessThan(0.5);
+  expect(final1.w).toBeGreaterThan(5);
+  expect(Math.abs(final1.x - 300)).toBeLessThan(0.5);
+});
+
+test('Growth curves animate on entry and complete cleanly under normal and reduced motion', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await open(page);
+
+  await page.getByRole('button', { name: 'Growth', exact: true }).click();
+  await expect(page.locator('[data-growth-svg] path')).toHaveCount(2);
+
+  await expect.poll(async () => page.locator('[data-growth-svg]').evaluate(svg => ({
+    offsets: Array.from(svg.querySelectorAll('path')).map(p => p.getAttribute('stroke-dashoffset')),
+    radii: Array.from(svg.querySelectorAll('circle')).map(c => c.getAttribute('r')),
+    opacitiesSettled: Array.from(svg.querySelectorAll('text')).every(t => t.style.opacity === ''),
+  }))).toEqual({
+    offsets: [null, null],
+    radii: ['5.5', '5.5'],
+    opacitiesSettled: true,
+  });
+
+  await page.getByRole('button', { name: 'Around peak', exact: true }).click();
+  await expect.poll(async () => page.locator('[data-growth-svg]').evaluate(svg => ({
+    offsets: Array.from(svg.querySelectorAll('path')).map(p => p.getAttribute('stroke-dashoffset')),
+    radii: Array.from(svg.querySelectorAll('circle')).map(c => c.getAttribute('r')),
+  }))).toEqual({ offsets: [null, null], radii: ['5.5', '5.5'] });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await page.getByRole('button', { name: 'Growth', exact: true }).click();
+  const immediate = await page.locator('[data-growth-svg]').evaluate(svg => ({
+    offsets: Array.from(svg.querySelectorAll('path')).map(p => p.getAttribute('stroke-dashoffset')),
+    radii: Array.from(svg.querySelectorAll('circle')).map(c => c.getAttribute('r')),
+  }));
+  expect(immediate).toEqual({ offsets: [null, null], radii: ['5.5', '5.5'] });
   expect(errors).toEqual([]);
 });

@@ -28,7 +28,7 @@ import type { Chapter } from "../lib/story.ts";
 import { SHEET_TAP_PX, snapSheet } from "../lib/sheet.ts";
 import type { SheetState } from "../lib/sheet.ts";
 import { readVisit, restoreTabLinks, tabStorage, writeVisit } from "../lib/visit.ts";
-import { guessLabel, layoutGuesses, readGuess, voteStorage, voterId, writeGuess } from "../lib/vote.ts";
+import { guessLabel, layoutGuesses, quarterEndMonth, readGuess, voteStorage, voterId, writeGuess } from "../lib/vote.ts";
 import type { Guess, Totals } from "../lib/vote.ts";
 import type { Visit } from "../lib/visit.ts";
 import {
@@ -97,24 +97,18 @@ async function prepareLayouts(): Promise<void> {
   }
   await loadLayouts(layoutStore, datasetId, key, computeLayouts, install);
 }
-const STORY_ENABLED = document.body.dataset.storyEnabled === "true";
-
-// Explore walks money news from the set's first day on.
 const ordered = inDateOrder(news.filter((item) => item.kind === "money" && item.date >= FIRST_DAY));
 const byId = new Map(ordered.map((item) => [item.id, item]));
 const dealById = new Map(deals.map((deal) => [deal.id, deal]));
 const companyById = new Map(companies.map((company) => [company.id, company]));
 const lastDate = defaultDate();
 const openingItem: NewsItem | undefined = ordered[isPast ? 0 : ordered.length - 1];
-// Story mode's chapters, written into the page while it was built so the browser never reads
-// docs/story itself.
 const chaptersData = document.querySelector<HTMLScriptElement>("[data-story-chapters]");
 const chapters: Chapter[] = chaptersData?.textContent
   ? (JSON.parse(chaptersData.textContent) as Chapter[])
   : [];
 const timelineEnd = timelineEndDay(LAST_DAY, chapters.map((c) => c.date));
 const lastDay = dayIndex(timelineEnd);
-// The timeline's day scale, built once from the days that carry a dot: busy months are wider.
 const scale = timelineScale(timelineEnd, {
   red: ordered.filter((item) => item.key_date),
   blue: ordered.filter((item) => item.small_date),
@@ -127,21 +121,16 @@ const VALUE_NOTES: Record<Company["kind"], string> = {
   group: "Several smaller companies, added together.",
 };
 
-// The three things the page remembers: the day, the news item or company chosen for it, and the
-// chapter being read. A chapter is a mode: while one is open the page is Story, not Explore.
 let day = openingItem?.date ?? lastDate;
 let itemId: string | null = openingItem?.id ?? null;
 let companyId: string | null = null;
 let chapterIndex: number | null = null;
-// The last chapter read, or the first if none has opened yet.
 let storyReturn = 0;
-// Whether "All chapters" has the list of chapters open.
 let storyListOpen = false;
 let voteOpen = false;
 let fitPlayers = false;
 let manual = 1;
 let changeFromPeak: string | undefined;
-// The picture's pan, in the bubble's own units (the 0–100 viewBox).
 let pan = { dx: 0, dy: 0 };
 let beforeCompany: {
   itemId: string | null;
@@ -424,12 +413,10 @@ function setText(name: string, text: string): void {
   }
 }
 
-// The label for a news item shows its day and title.
 function ariaFor(itemTitle: string, date: string): string {
   return `${dayLabel(date)}, ${itemTitle}`;
 }
 
-// The companies on the company's money lines that day: the ones the camera frames with it.
 function partnersOf(id: string, date: string): string[] {
   const clamped = date < FIRST_DAY ? FIRST_DAY : date > LAST_DAY ? LAST_DAY : date;
   const shown = layoutsReady ? new Set(bubblesForDate(clamped).map((bubble) => bubble.id)) : null;
@@ -600,7 +587,7 @@ function render(soon = false, chapterStep = false): void {
     const voteEntry = !isPast && atLastChapter;
     if (storyNext) {
       storyNext.dataset.action = voteEntry ? "vote-open" : "chapter-next";
-      storyNext.textContent = voteEntry ? "Your guess: will it pop? →"
+      storyNext.textContent = voteEntry ? "Will it pop? Guess →"
         : atLastChapter ? nextChapterLabel : `${nextChapterLabel} →`;
     }
     const phoneEntry = phoneSheet.querySelector<HTMLButtonElement>("[data-vote-story-phone]");
@@ -682,14 +669,13 @@ function fitDesktopStoryTitle(): void {
   if (!card || card.hidden) return;
   const title = card.querySelector<HTMLElement>('[data-bind="story-title"]')!;
   title.style.removeProperty("--story-title-size");
-  if (!window.matchMedia("(min-width: 1048px)").matches) return;
+  if (!desktopLayout.matches) return;
 
   // Use the laid-out page, including wrapped sources, rather than a sum of fractional box heights.
   const pageFits = () => document.documentElement.scrollHeight <= window.innerHeight;
   if (pageFits()) return;
 
-  // Keep the largest whole-pixel size that fits, without clipping long chapters at the floor.
-  let min = 44;
+  let min = window.innerWidth >= 1048 ? 44 : 36;
   let max = Math.floor(parseFloat(getComputedStyle(title).fontSize));
   while (min < max) {
     const size = Math.ceil((min + max) / 2);
@@ -862,7 +848,7 @@ function draftGuess(): Guess | null {
 function drawVoteChart(svg: SVGElement, layout: ReturnType<typeof layoutGuesses>, shares: string[]): void {
   const { dots, alreadyR, neverR, median, you, ticks } = layout;
   svg.replaceChildren();
-  svg.setAttribute("aria-label", `${median ? `Middle guess: ${median.label}.` : "No middle guess yet."} ${shares[0]} already popped, ${shares[1]} will pop later, ${shares[2]} won’t pop.`);
+  svg.setAttribute("aria-label", `${median ? `Middle guess: ${median.label}.` : "No middle guess yet."} ${shares[0]} already popped, ${shares[1]} will pop later, ${shares[2]} won't pop.`);
   const ink = "var(--ink)", muted = "var(--ink-2)", red = "var(--key-date)", blue = "var(--accent)";
   const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -924,7 +910,7 @@ function renderVote(): void {
     element("tallies").hidden = !totals;
     element("chart-note").textContent = layout
       ? ""
-      : voteLoad === "failed" ? "Guesses can’t load right now." : "Loading guesses…";
+      : voteLoad === "failed" ? "Guesses can't load right now." : "Loading guesses...";
     if (layout) {
       drawVoteChart(chart, layout, shares);
       card.querySelectorAll("[data-vote-share]").forEach((share, i) => { share.textContent = shares[i]; });
@@ -970,7 +956,7 @@ async function castVote(): Promise<void> {
     writeGuess(storage, guess);
     voteResults = true;
   } catch {
-    voteError ||= "Couldn’t save your guess. Try again.";
+    voteError ||= "Couldn't save your guess. Try again.";
   } finally {
     voteSaving = false;
     renderVote();
@@ -1022,7 +1008,7 @@ function openVote(origin: HTMLElement | null = null): void {
   if (savedGuess) {
     voteChoice = savedGuess.choice;
     voteYear = savedGuess.choice === "when" ? savedGuess.month.slice(0, 4) : undefined;
-    voteMonth = savedGuess.choice === "when" ? savedGuess.month.slice(5) : undefined;
+    voteMonth = savedGuess.choice === "when" ? quarterEndMonth(savedGuess.month.slice(5)) : undefined;
   }
   voteResults = savedGuess !== null;
   voteError = "";
@@ -1062,7 +1048,6 @@ function handleVote(action: string, control: HTMLElement): void {
 }
 
 function goToChapter(index: number, chapterStep = false): void {
-  if (!STORY_ENABLED) return;
   const chapter = chapters[index];
   if (!chapter) return;
   chapterIndex = index;
@@ -1564,7 +1549,7 @@ function readAddress(): void {
   const params = new URLSearchParams(window.location.search);
   const exploreAddress = params.has("news") || params.has("company") || params.has("date");
   // ?chapter=3 opens chapter 3; a plain visit or an invalid chapter opens the first.
-  if (STORY_ENABLED && chapters.length > 0 && (params.has("chapter") || !exploreAddress)) {
+  if (chapters.length > 0 && (params.has("chapter") || !exploreAddress)) {
     const wanted = Number(params.get("chapter"));
     const at = Number.isInteger(wanted) && wanted >= 1 && wanted <= chapters.length ? wanted - 1 : 0;
     chapterIndex = at;

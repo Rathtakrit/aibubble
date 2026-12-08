@@ -164,7 +164,7 @@ for (const set of sets) {
       ? page.locator('.timeline-controls').getByRole('button', { name: 'Explore any day', exact: true })
       : explore;
     if (desktopAi) {
-      await expect(card.getByRole('button', { name: 'Your guess: will it pop? →', exact: true })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Will it pop? Guess →', exact: true })).toBeVisible();
       await expect(explore).toHaveCount(0);
       await expectIconButton(exploreFromLastChapter, 'Explore any day');
     }
@@ -282,7 +282,7 @@ for (const { width, height, floor } of [
           await page.goto(path);
           await expectChapter(page, chapter.number, set.chapters);
           await page.evaluate(() => document.fonts.ready.then(() => null));
-          await expect(story(page).locator('.sheet-title')).toHaveCSS('font-size', '36px');
+          await expect(story(page).locator('.sheet-title')).toHaveCSS('font-size', '30px');
           await expect.poll(async () => (await map.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(floor);
           await expect(timeline).toBeInViewport({ ratio: 1 });
           expect((await timeline.boundingBox())!.height).toBeLessThanOrEqual(80);
@@ -305,7 +305,7 @@ for (const { width, height, floor } of [
               pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
             };
           });
-          if (set.name === 'AI' && chapter.number === 5) expect(scroll.overflow).toBeGreaterThan(0);
+          expect(scroll.overflow, `${path} should fit without scrolling`).toBe(0);
           expect(Math.abs(scroll.offset - scroll.overflow)).toBeLessThanOrEqual(1);
           expect(scroll.lastLineVisible).toBe(true);
           expect(scroll.sheetOffset).toBe(0);
@@ -361,7 +361,7 @@ test('Chapter 5 sources match Explore styling and All chapters returns to the ch
   await page.goto('/?chapter=5');
   const chapter = await expectChapter(page, 5);
   const links = story(page).locator('[data-story-sources]').getByRole('link');
-  await expect(links).toHaveText(['SoftBank ↗', 'TechCrunch 1 ↗', 'US SEC ↗', 'TechCrunch 2 ↗']);
+  await expect(links).toHaveText(['SoftBank ↗', 'TechCrunch ↗']);
   for (const [index, source] of chapter.sources.entries()) {
     const link = links.nth(index);
     await expect(link).toHaveCSS('text-decoration-line', 'underline');
@@ -395,7 +395,7 @@ test('Phone chapter 5 uses the Explore kicker style at 390x844', async ({ page, 
   const expected = await kickerStyle(exploreKicker);
   const item = page.locator('.sheet [data-block="item"]');
   const title = item.locator('.sheet-title');
-  await expect(title).toHaveCSS('font-size', '36px');
+  await expect(title).toHaveCSS('font-size', '30px');
   await expect(title).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => document.fonts.ready.then(() => null));
   const headline = (await title.boundingBox())!;
@@ -422,8 +422,36 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900
   });
 }
 
+test('Phone Explore fits longest news items without scrolling', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Measures the phone Explore layout');
+  for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, height: 780 }]) {
+    await page.setViewportSize({ width, height });
+    for (const [path, items] of [
+      ['/', aiNews.items],
+      ['/past/dotcom/', dotcomNews.items],
+      ['/past/housing/', housingNews.items],
+    ] as const) {
+      const longest = items
+        .filter(item => item.kind === 'money')
+        .sort((a, b) => (b.title.length + b.summary.length) - (a.title.length + a.summary.length))[0];
+      await page.goto(`${path}?news=${longest.id}`);
+      await expectExplore(page, longest.date);
+      await page.evaluate(() => document.fonts.ready.then(() => null));
+      const metrics = await page.evaluate(() => {
+        const panel = document.querySelector('.sheet')!;
+        return {
+          sheetOverflow: panel.scrollHeight - panel.clientHeight,
+          pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+        };
+      });
+      expect(metrics.sheetOverflow, `${path} ${longest.id} at ${width}x${height}`).toBe(0);
+      expect(metrics.pageOverflow, `${path} ${longest.id} page at ${width}x${height}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 for (const set of sets) {
-  for (const viewport of [{ width: 1280, height: 720 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+  for (const viewport of [{ width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
     test(`${set.name} Story titles are left aligned and chapters fit at ${viewport.width}x${viewport.height}`, async ({ page, isMobile }) => {
       test.skip(isMobile, 'Measures the desktop Story layout');
       await page.setViewportSize(viewport);
@@ -431,7 +459,7 @@ for (const set of sets) {
       const card = story(page);
       const frame = page.locator('[data-bubble] circle.bubble-frame').filter({ visible: true });
       const zoom = page.locator('.bubble-column [data-zoom="fit"]').filter({ visible: true });
-      const measuredChapters = viewport.height === 720
+      const measuredChapters = viewport.height === 720 || viewport.width < 1100
         ? set.chapters.filter(({ number }) => set.name === 'AI' ? [1, 5, 11].includes(number) : number === 1)
         : set.chapters;
       for (const chapter of measuredChapters) {
@@ -443,7 +471,7 @@ for (const set of sets) {
         const title = card.getByRole('heading', { name: chapter.title, exact: true });
         await expect(title).toHaveCSS('text-align', 'left');
         const fontSize = await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-        expect(fontSize).toBeGreaterThanOrEqual(44);
+        expect(fontSize).toBeGreaterThanOrEqual(viewport.width >= 1048 ? 44 : 36);
         expect(fontSize).toBeLessThanOrEqual(Math.min(84, viewport.width * 0.06) + 0.01);
 
         const titleBox = (await title.boundingBox())!;

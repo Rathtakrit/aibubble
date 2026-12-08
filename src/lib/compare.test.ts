@@ -23,6 +23,8 @@ import {
   percentDifference,
   recordedDates,
   resolveSideDate,
+  sideSubject,
+  sideSubjects,
   topShare,
   totalOn,
 } from "./compare.ts";
@@ -125,41 +127,53 @@ test("lowest includes the first recorded date and keeps the earliest tied record
   }
 });
 
+test("sideSubject and sideSubjects format readable side names and disambiguate ties", () => {
+  assert.equal(sideSubject("dotcom", { kind: "moment", moment: "peak" }), "Dot-com at Peak");
+  assert.equal(sideSubject("ai", { kind: "moment", moment: "peak" }), "AI at Current");
+  assert.equal(sideSubject("ai", { kind: "moment", moment: "lowest" }), "AI at Lowest");
+  assert.equal(sideSubject("ai", { kind: "date", date: "2022-12-31" }, "31 Dec 2022"), "AI on 31 Dec 2022");
+  assert.equal(sideSubject("dotcom", { kind: "moment", moment: "peak" }, undefined, "Microsoft"), "Microsoft at Peak");
+  assert.deepEqual(sideSubjects("AI at Current", "AI at Current"), ["AI at Current (A)", "AI at Current (B)"]);
+  assert.deepEqual(sideSubjects("AI at Lowest", "Dot-com at Peak"), ["AI at Lowest", "Dot-com at Peak"]);
+});
+
 test("percentage differences use B as baseline and handle falls and zero", () => {
   assert.equal(percentDifference(150, 100), 50);
   assert.equal(percentDifference(50, 100), -50);
   assert.equal(percentDifference(0, 100), -100);
   assert.equal(percentDifference(0, 0), 0);
   assert.equal(percentDifference(10, 0), null);
-  assert.equal(comparisonLine(150.6, 100), "A is 51% bigger than B");
-  assert.equal(comparisonLine(49.4, 100), "A is 51% smaller than B");
-  for (const value of [99, 100, 101]) assert.equal(comparisonLine(value, 100), "A and B are about the same size");
+  assert.equal(comparisonLine(150.6, 100, "AI at Current", "Dot-com at Peak"), "AI at Current is 51% bigger than Dot-com at Peak");
+  assert.equal(comparisonLine(49.4, 100, "AI at Lowest", "Dot-com at Peak"), "AI at Lowest is 51% smaller than Dot-com at Peak");
+  for (const value of [99, 100, 101]) {
+    assert.equal(comparisonLine(value, 100, "AI at Lowest", "Dot-com at Peak"), "AI at Lowest and Dot-com at Peak are about the same size");
+  }
 });
 
 test("change mode compares each side with its own start", () => {
   assert.equal(
-    changeLine({ total: 220, change: 120 }, { total: 65, change: -35 }),
-    "A grew 120% from its start; B fell 35% from its start",
+    changeLine({ total: 220, change: 120 }, { total: 65, change: -35 }, "AI at Current", "Dot-com at Latest"),
+    "AI at Current grew 120% from its start. Dot-com at Latest fell 35% from its start.",
   );
   assert.equal(
-    changeLine({ total: 65, change: -35 }, { total: 220, change: 120 }),
-    "A fell 35% from its start; B grew 120% from its start",
+    changeLine({ total: 65, change: -35 }, { total: 220, change: 120 }, "Dot-com at Latest", "AI at Current"),
+    "Dot-com at Latest fell 35% from its start. AI at Current grew 120% from its start.",
   );
   assert.equal(
-    changeLine({ total: 100, change: 0.4 }, { total: 100, change: -0.4 }),
-    "A is about the same as its start; B is about the same as its start",
+    changeLine({ total: 100, change: 0.4 }, { total: 100, change: -0.4 }, "AI at Start", "Housing at Start"),
+    "AI at Start is about the same as its start. Housing at Start is about the same as its start.",
   );
   assert.equal(
-    changeLine({ total: 50, change: null }, { total: 60, change: 25 }),
-    "A's change cannot be worked out because its Start total is zero or missing; B grew 25% from its start",
+    changeLine({ total: 50, change: null }, { total: 60, change: 25 }, "AI at Lowest", "Dot-com at Peak"),
+    "AI at Lowest has no Start value to compare. Dot-com at Peak grew 25% from its start.",
   );
-  assert.equal(changeLine({ total: 0, change: 0 }, { total: 50, change: 10 }), "Pick at least one company for A");
-  assert.equal(changeLine({ total: 50, change: 10 }, { total: 0, change: 0 }), "Pick at least one company for B");
+  assert.equal(changeLine({ total: 0, change: 0 }, { total: 50, change: 10 }, "AI at Lowest", "Dot-com at Peak"), "Pick at least one company for AI at Lowest");
+  assert.equal(changeLine({ total: 50, change: 10 }, { total: 0, change: 0 }, "AI at Lowest", "Dot-com at Peak"), "Pick at least one company for Dot-com at Peak");
 });
 
 test("empty sides prompt for players instead of a percentage", () => {
-  assert.equal(comparisonLine(0, 100), "Pick at least one company for A");
-  assert.equal(comparisonLine(10, 0), "Pick at least one company for B");
+  assert.equal(comparisonLine(0, 100, "AI at Lowest", "Dot-com at Peak"), "Pick at least one company for AI at Lowest");
+  assert.equal(comparisonLine(10, 0, "AI at Lowest", "Dot-com at Peak"), "Pick at least one company for Dot-com at Peak");
   assert.equal(comparisonLine(0, 0), "Pick at least one company for A");
   assert.equal(formatTotal(0), "$0");
 });
@@ -244,13 +258,13 @@ test("real datasets preserve burst order relative to peak and accurate growthLin
   assert.ok((dotcomPeak.burstYearsFromPeak ?? 0) < 0, "Dot-com burst happened before its Oct 2000 total peak");
   assert.ok((housingPeak.burstYearsFromPeak ?? 0) > 0, "Housing burst happened after its Feb 2007 total peak");
 
-  assert.match(growthLine(aiLatest, dotcomPeak), /^A grew \d+% a year on average; B grew \d+% a year on average$/);
+  assert.match(growthLine(aiLatest, dotcomPeak, "AI at Current", "Dot-com at Peak"), /^AI at Current grew \d+% a year on average\. Dot-com at Peak grew \d+% a year on average\.$/);
   const aiStart = growthSeries(ai, moments(ai).start!);
-  assert.equal(growthLine(aiStart, housingPeak), "A is at its start; B grew 13% a year on average");
+  assert.equal(growthLine(aiStart, housingPeak, "AI at Start", "Housing at Peak"), "AI at Start is at its start. Housing at Peak grew 13% a year on average.");
 
   const empty = growthSeries({ ...ai, companies: [] }, moments(ai).latest!);
-  assert.equal(growthLine(empty, dotcomPeak), "Pick at least one company for A");
-  assert.equal(growthLine(aiLatest, empty), "Pick at least one company for B");
+  assert.equal(growthLine(empty, dotcomPeak, "AI at Current", "Dot-com at Peak"), "Pick at least one company for AI at Current");
+  assert.equal(growthLine(aiLatest, empty, "AI at Current", "Dot-com at Peak"), "Pick at least one company for Dot-com at Peak");
 });
 
 test("topShare and nearestGrowthPoint compute concentration and closest x point", () => {

@@ -90,12 +90,12 @@ test("a second guess from the same voter replaces the first and already ignores 
 });
 
 test("the last allowed month works", async () => {
-  const response = await post(fakeDB(), { ...guess, month: "2036-12" });
+  const response = await post(fakeDB(), { ...guess, month: "2030-12" });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ...emptyTotals, total: 1, when: { "2036-12": 1 } });
+  assert.deepEqual(await response.json(), { ...emptyTotals, total: 1, when: { "2030-12": 1 } });
 });
 
-for (const month of ["2026-11", "2037-01", "2026-13", "2026-1", "2026-12\n", undefined]) {
+for (const month of ["2026-11", "2031-01", "2032-01", "2036-12", "2026-13", "2026-1", "2026-12\n", undefined]) {
   test(`invalid month ${JSON.stringify(month)} is rejected`, async () => {
     const env = fakeDB();
     const response = await post(env, { ...guess, month });
@@ -176,7 +176,7 @@ test("a missing or short VOTE_SALT refuses guesses, writes nothing, and GET stil
     });
     assert.equal(response?.status, 503);
     assert.equal(response?.headers.get("Cache-Control"), "no-store");
-    assert.deepEqual(await response?.json(), { error: "Guesses can’t be reached right now." });
+    assert.deepEqual(await response?.json(), { error: "Guesses can't be reached right now." });
     assert.deepEqual(logged, ["vote api: VOTE_SALT is not set"]);
     assert.equal(env.votes.size, 0);
     assert.equal(env.writes.size, 0);
@@ -234,7 +234,7 @@ test("a database failure on GET returns 503 and logs the cause", async () => {
   });
   assert.equal(response?.status, 503);
   assert.equal(response?.headers.get("Cache-Control"), "no-store");
-  assert.deepEqual(await response?.json(), { error: "Guesses can’t be reached right now." });
+  assert.deepEqual(await response?.json(), { error: "Guesses can't be reached right now." });
   assert.deepEqual(logged, ["vote api: D1_ERROR: network unreachable"]);
 });
 
@@ -246,7 +246,7 @@ test("a database failure on a valid POST returns 503 and logs the cause", async 
   });
   assert.equal(response?.status, 503);
   assert.equal(response?.headers.get("Cache-Control"), "no-store");
-  assert.deepEqual(await response?.json(), { error: "Guesses can’t be reached right now." });
+  assert.deepEqual(await response?.json(), { error: "Guesses can't be reached right now." });
   assert.deepEqual(logged, ["vote api: D1_ERROR: table votes is locked"]);
   assert.doesNotMatch(logged.join(" "), /192\.0\.2\.1/);
 });
