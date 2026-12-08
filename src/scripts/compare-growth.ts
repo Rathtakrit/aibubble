@@ -11,6 +11,8 @@ export type GrowthChartOptions = {
   datasets: [DatasetId, DatasetId];
   view: GrowthView;
   drawingWidth: number;
+  animate?: boolean;
+  entering?: boolean;
 };
 
 type PlotState = {
@@ -24,11 +26,21 @@ type PlotState = {
   scrubX: number | null;
   steps: number[];
   scrubLayer: SVGGElement;
+  animFrame: number;
+  curveKey: string;
+  chosenPos: [{ cx: number; cy: number } | null, { cx: number; cy: number } | null];
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const plotStates = new WeakMap<SVGSVGElement, PlotState>();
 const wiredSvgs = new WeakSet<SVGSVGElement>();
+
+export function cancelGrowthAnimation(svg: SVGSVGElement): void {
+  const state = plotStates.get(svg);
+  if (!state?.animFrame) return;
+  cancelAnimationFrame(state.animFrame);
+  state.animFrame = 0;
+}
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -211,6 +223,8 @@ function buildLinePath(
 export function renderGrowthChart(options: GrowthChartOptions): void {
   const { svg, readout, names, series, datasets, view, drawingWidth } = options;
   wireInteractions(svg);
+  const existing = plotStates.get(svg);
+  cancelGrowthAnimation(svg);
   svg.replaceChildren();
 
   const unitsPerPixel = 620 / Math.max(280, drawingWidth);
@@ -329,13 +343,14 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
 
   const placedTopLabels: LabelBox[] = [];
   const burstSeen = new Set<DatasetId>();
+  const burstEls: SVGElement[] = [];
   series.forEach((one, index) => {
     const id = datasets[index];
     const bx = view === "peak" ? one.burstYearsFromPeak : one.burstYearsFromStart;
     if (bx === null || burstSeen.has(id)) return;
     burstSeen.add(id);
     const xx = px(bx);
-    svg.append(svgEl("line", {
+    const burstLine = svgEl("line", {
       x1: xx,
       y1: plot.top,
       x2: xx,
@@ -343,7 +358,9 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
       stroke: "var(--key-date)",
       "stroke-width": 1.5,
       "stroke-dasharray": "3 4",
-    }));
+    });
+    svg.append(burstLine);
+    burstEls.push(burstLine);
     const text = `${names[id]} burst`;
     const width = text.length * labelFont * 0.56;
     const anchorEnd = xx + width > plot.right - 4;
@@ -351,7 +368,7 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     const box: LabelBox = { x: anchorEnd ? tx - width : tx, y: 12, width, height: labelFont };
     if (!placedTopLabels.some((prev) => labelsOverlap(box, prev, 6))) {
       placedTopLabels.push(box);
-      svg.append(svgEl("text", {
+      const burstLabel = svgEl("text", {
         x: tx,
         y: 16,
         "text-anchor": anchorEnd ? "end" : "start",
@@ -359,7 +376,9 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
         fill: "var(--key-date)",
         "font-size": labelFont,
         "font-weight": 600,
-      }, text));
+      }, text);
+      svg.append(burstLabel);
+      burstEls.push(burstLabel);
     }
   });
 
@@ -368,11 +387,24 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
 
   const sideLabels = sideSubjects(names[datasets[0]], names[datasets[1]]);
   const endLabels: { x: number; y: number; text: string; color: string; anchor: "start" | "end"; box: LabelBox }[] = [];
+  const curveSpecs: { path: SVGPathElement; clipRect: SVGRectElement | null; totalLen: number }[] = [];
+  const chosenSpecs: {
+    index: 0 | 1;
+    circle: SVGCircleElement;
+    from: { cx: number; cy: number } | null;
+    to: { cx: number; cy: number };
+  }[] = [];
+  const chosenPos: [{ cx: number; cy: number } | null, { cx: number; cy: number } | null] = [null, null];
+  const pathDs: [string, string] = ["", ""];
+  const fullClipWidth = plot.right - plot.left + 16;
+
   series.forEach((one, index) => {
     const color = index === 0 ? "var(--a)" : "var(--b)";
     const textColor = index === 0 ? "var(--a)" : "var(--b-text)";
     const d = buildLinePath(one.points, xKey, yKey, px, py);
+    pathDs[index] = d;
     if (!d) return;
+    const dashedSame = index === 1 && identical;
     const pathAttrs: Record<string, string | number> = {
       d,
       fill: "none",
@@ -381,19 +413,50 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
     };
-    if (index === 1 && identical) pathAttrs["stroke-dasharray"] = "6 4";
-    svg.append(svgEl("path", pathAttrs));
+    if (dashedSame) pathAttrs["stroke-dasharray"] = "6 4";
+    const path = svgEl("path", pathAttrs);
+    let clipRect: SVGRectElement | null = null;
+    if (dashedSame) {
+      clipRect = svgEl("rect", {
+        x: plot.left - 8,
+        y: plot.top - 8,
+        width: fullClipWidth,
+        height: plot.bottom - plot.top + 16,
+      });
+      const defs = svgEl("defs");
+      const clipPath = svgEl("clipPath", { id: "growth-reveal-clip" });
+      clipPath.append(clipRect);
+      defs.append(clipPath);
+      const group = svgEl("g", { "clip-path": "url(#growth-reveal-clip)" });
+      group.append(path);
+      svg.append(defs, group);
+      curveSpecs.push({ path, clipRect, totalLen: 0 });
+    } else {
+      svg.append(path);
+      const totalLen = typeof path.getTotalLength === "function" ? path.getTotalLength() : 0;
+      curveSpecs.push({ path, clipRect: null, totalLen });
+    }
 
     const chosenVal = one.chosen?.[yKey] ?? null;
     if (one.chosen && chosenVal !== null) {
-      svg.append(svgEl("circle", {
-        cx: px(one.chosen[xKey]),
-        cy: py(chosenVal),
+      const cx = px(one.chosen[xKey]);
+      const cy = py(chosenVal);
+      chosenPos[index] = { cx, cy };
+      const circle = svgEl("circle", {
+        cx,
+        cy,
         r: 5.5,
         fill: "var(--paper)",
         stroke: color,
         "stroke-width": 2.5,
-      }));
+      });
+      svg.append(circle);
+      chosenSpecs.push({
+        index: index as 0 | 1,
+        circle,
+        from: existing?.chosenPos[index] ?? null,
+        to: { cx, cy },
+      });
     }
 
     const validPoints = one.points.filter((point) => point[yKey] !== null);
@@ -426,8 +489,9 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     upper.y = Math.max(plot.top + labelFont * 0.7, upper.y - gap);
     lower.y = Math.min(plot.bottom - labelFont * 0.7, lower.y + gap);
   }
+  const endLabelEls: SVGTextElement[] = [];
   for (const lbl of endLabels) {
-    svg.append(svgEl("text", {
+    const labelEl = svgEl("text", {
       x: lbl.x,
       y: lbl.y,
       "text-anchor": lbl.anchor,
@@ -435,14 +499,16 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
       fill: lbl.color,
       "font-size": labelFont,
       "font-weight": 600,
-    }, lbl.text));
+    }, lbl.text);
+    svg.append(labelEl);
+    endLabelEls.push(labelEl);
   }
 
   const scrubLayer = svgEl("g", { "data-scrub-layer": "" });
   svg.append(scrubLayer);
 
   const steps = [...new Set(allPoints.filter((point) => point[yKey] !== null).map((point) => point[xKey]))].sort((a, b) => a - b);
-  const existing = plotStates.get(svg);
+  const curveKey = JSON.stringify([view, xMin, xMax, yMax, pathDs]);
   const nextState: PlotState = {
     options,
     xMin,
@@ -454,6 +520,9 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     scrubX: existing?.options.view === view ? existing.scrubX : null,
     steps,
     scrubLayer,
+    animFrame: 0,
+    curveKey,
+    chosenPos,
   };
   plotStates.set(svg, nextState);
   paintScrub(nextState);
@@ -463,4 +532,78 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     "aria-label",
     `Growth chart (${labelView}): ${sideLabels[0]} and ${sideLabels[1]}. ${readout.textContent ?? ""}`,
   );
+
+  const shouldAnimate = options.animate !== false
+    && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!shouldAnimate) return;
+
+  const curvesChanged = Boolean(options.entering) || !existing || existing.curveKey !== curveKey;
+  if (curvesChanged) {
+    const applyCurvesFrame = (progress: number) => {
+      const eased = 1 - Math.pow(1 - progress, 3);
+      for (const spec of curveSpecs) {
+        if (spec.clipRect) {
+          spec.clipRect.setAttribute("width", String(fullClipWidth * eased));
+        } else if (spec.totalLen > 0) {
+          if (progress >= 1) {
+            spec.path.removeAttribute("stroke-dasharray");
+            spec.path.removeAttribute("stroke-dashoffset");
+          } else {
+            spec.path.setAttribute("stroke-dasharray", String(spec.totalLen));
+            spec.path.setAttribute("stroke-dashoffset", String(spec.totalLen * (1 - eased)));
+          }
+        }
+      }
+      const dotT = Math.max(0, Math.min(1, (progress - 0.35) / 0.65));
+      const dotEased = 1 - Math.pow(1 - dotT, 3);
+      for (const chosen of chosenSpecs) {
+        chosen.circle.setAttribute("r", String(progress >= 1 ? 5.5 : 5.5 * dotEased));
+      }
+      const fadeT = Math.max(0, Math.min(1, (progress - 0.45) / 0.55));
+      for (const el of [...burstEls, ...endLabelEls]) {
+        if (progress >= 1) el.style.removeProperty("opacity");
+        else el.style.opacity = String(fadeT);
+      }
+    };
+
+    let start: number | null = null;
+    const step = (now: number) => {
+      start ??= now;
+      const progress = Math.max(0, Math.min(1, (now - start) / 550));
+      applyCurvesFrame(progress);
+      if (progress < 1) {
+        nextState.animFrame = requestAnimationFrame(step);
+      } else {
+        nextState.animFrame = 0;
+      }
+    };
+    applyCurvesFrame(0);
+    nextState.animFrame = requestAnimationFrame(step);
+    return;
+  }
+
+  const moving = chosenSpecs.filter((spec) => spec.from && Math.hypot(spec.to.cx - spec.from.cx, spec.to.cy - spec.from.cy) > 0.5);
+  if (moving.length > 0) {
+    let start: number | null = null;
+    const step = (now: number) => {
+      start ??= now;
+      const progress = Math.max(0, Math.min(1, (now - start) / 350));
+      const eased = 1 - Math.pow(1 - progress, 3);
+      for (const spec of moving) {
+        const from = spec.from!;
+        const cx = from.cx + (spec.to.cx - from.cx) * eased;
+        const cy = from.cy + (spec.to.cy - from.cy) * eased;
+        spec.circle.setAttribute("cx", String(cx));
+        spec.circle.setAttribute("cy", String(cy));
+        spec.circle.setAttribute("r", String(progress < 1 ? 5.5 + 1.5 * Math.sin(progress * Math.PI) : 5.5));
+        nextState.chosenPos[spec.index] = { cx, cy };
+      }
+      if (progress < 1) {
+        nextState.animFrame = requestAnimationFrame(step);
+      } else {
+        nextState.animFrame = 0;
+      }
+    };
+    nextState.animFrame = requestAnimationFrame(step);
+  }
 }

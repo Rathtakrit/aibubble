@@ -36,7 +36,7 @@ import type {
 import { dayLabel, publisherName } from "../lib/timeline.ts";
 import { readVisit, restoreTabLinks, tabStorage, writeVisit } from "../lib/visit.ts";
 import type { Visit } from "../lib/visit.ts";
-import { renderGrowthChart } from "./compare-growth.ts";
+import { cancelGrowthAnimation, renderGrowthChart } from "./compare-growth.ts";
 
 type Side = {
   dataset: CompareDataset;
@@ -171,6 +171,10 @@ if (root) {
     query<HTMLButtonElement>('[data-source-page="next"]').disabled = sourcePage === pageCount - 1;
   };
   let animation = 0;
+  let previousMeasure: Measure | null = null;
+  const barLengths: [number, number] = [0, 0];
+  const barDatasets: [string | null, string | null] = [null, null];
+  let pendingSwap = false;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const svgNS = "http://www.w3.org/2000/svg";
   const textContext = document.createElement("canvas").getContext("2d")!;
@@ -424,6 +428,12 @@ if (root) {
 
   function render(animate = true) {
     cancelAnimationFrame(animation);
+    cancelGrowthAnimation(query<SVGSVGElement>("[data-growth-svg]"));
+    const enteringChange = previousMeasure !== "change";
+    const enteringGrowth = previousMeasure !== "growth";
+    const swapped = pendingSwap;
+    pendingSwap = false;
+    previousMeasure = measure;
     saveVisit();
     root!.dataset.measureActive = measure;
     if (measure !== "size") {
@@ -456,6 +466,14 @@ if (root) {
 
     // Animate the currently displayed geometry, including interrupted transitions.
     const tweens: { element: Element; attribute: string; from: number; to: number }[] = [];
+    const barTweens: {
+      index: 0 | 1;
+      bar: SVGRectElement;
+      label: SVGTextElement;
+      from: number;
+      to: number;
+      targetFalling: boolean;
+    }[] = [];
     const tween = (element: Element, attribute: string, to: number, initial = to) => {
       const from = element.hasAttribute(attribute) ? Number(element.getAttribute(attribute)) : initial;
       tweens.push({ element, attribute, from, to });
@@ -615,9 +633,24 @@ if (root) {
       const width = frame.change === null || frame.change === 0 ? 0 : Math.max(3 * unitsPerPixel, Math.abs(frame.change) / changeMaximum * barReach);
       const length = falling ? -width : width;
       const bar = query<SVGRectElement>(`[data-bar="${index}"]`);
-      tween(bar, "x", 300 + Math.min(length, 0));
-      tween(bar, "width", width, 0);
+      if (measure === "change") {
+        const from = enteringChange || (!swapped && barDatasets[index] !== side.dataset.id) ? 0 : barLengths[index];
+        barDatasets[index] = side.dataset.id;
+        barTweens.push({ index: index as 0 | 1, bar, label: barLabel, from, to: length, targetFalling: falling });
+      }
     });
+
+    if (measure !== "change") {
+      barLengths[0] = 0;
+      barLengths[1] = 0;
+      barDatasets[0] = null;
+      barDatasets[1] = null;
+      for (const index of [0, 1]) {
+        const bar = query<SVGRectElement>(`[data-bar="${index}"]`);
+        bar.setAttribute("x", "300");
+        bar.setAttribute("width", "0");
+      }
+    }
 
     if (measure === "growth") {
       renderGrowthChart({
@@ -628,6 +661,8 @@ if (root) {
         datasets: [sides[0].dataset.id, sides[1].dataset.id],
         view: growthView,
         drawingWidth,
+        animate: animate && !reducedMotion.matches,
+        entering: enteringGrowth,
       });
     }
 
@@ -674,14 +709,17 @@ if (root) {
         label.style.visibility = visible ? "visible" : "hidden";
         if (visible) placedNames.push(box);
       }
-      for (const index of [0, 1]) {
-        const bar = query<SVGRectElement>(`[data-bar="${index}"]`);
-        const label = query<SVGTextElement>(`[data-bar-label="${index}"]`);
-        const falling = (frames[index].change ?? 0) < 0;
-        const end = falling ? Number(bar.getAttribute("x")) : 300 + Number(bar.getAttribute("width"));
-        const x = String(end + (falling ? -8 : 8) * unitsPerPixel);
-        label.setAttribute("x", x);
-        for (const span of label.querySelectorAll("tspan")) span.setAttribute("x", x);
+      for (const bt of barTweens) {
+        const len = bt.from + (bt.to - bt.from) * eased;
+        barLengths[bt.index] = len;
+        const neg = len < 0 || (len === 0 && bt.targetFalling);
+        const absLen = Math.abs(len);
+        bt.bar.setAttribute("x", String(neg ? 300 - absLen : 300));
+        bt.bar.setAttribute("width", String(absLen));
+        const labelX = String(300 + len + (neg ? -8 : 8) * unitsPerPixel);
+        bt.label.setAttribute("text-anchor", neg ? "end" : "start");
+        bt.label.setAttribute("x", labelX);
+        for (const span of bt.label.querySelectorAll("tspan")) span.setAttribute("x", labelX);
       }
       if (progress < 1) animation = requestAnimationFrame(tick);
       else for (const element of root!.querySelectorAll("[data-exiting]")) element.remove();
@@ -830,6 +868,7 @@ if (root) {
     } else if (button.hasAttribute("data-swap")) {
       sides.reverse();
       frameSlots.reverse();
+      pendingSwap = true;
       if (focusedSide !== null) focusedSide = focusedSide === 0 ? 1 : 0;
       if (inspected) inspected = { ...inspected, sideIndex: inspected.sideIndex === 0 ? 1 : 0 };
     } else if (button.dataset.measure) {

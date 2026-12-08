@@ -266,3 +266,98 @@ test('Inflation URL state boots cleanly and invalid i param falls back', async (
   await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$4.4T');
   expect(errors).toEqual([]);
 });
+
+test('Change % bars grow from the 0% axis without sliding across it', async ({ page, isMobile }) => {
+  await open(page);
+
+  for (const idx of ['0', '1']) {
+    await expect(page.locator(`[data-bar="${idx}"]`)).toHaveAttribute('width', '0');
+    await expect(page.locator(`[data-bar="${idx}"]`)).toHaveAttribute('x', '300');
+  }
+
+  await page.evaluate(() => {
+    type Sample = { x0: number; w0: number; x1: number; w1: number };
+    const win = window as unknown as { __barSamples?: Sample[]; __sampling?: boolean };
+    win.__barSamples = [];
+    win.__sampling = true;
+    const sample = () => {
+      const b0 = document.querySelector('[data-bar="0"]');
+      const b1 = document.querySelector('[data-bar="1"]');
+      if (b0 && b1) {
+        win.__barSamples!.push({
+          x0: Number(b0.getAttribute('x')),
+          w0: Number(b0.getAttribute('width')),
+          x1: Number(b1.getAttribute('x')),
+          w1: Number(b1.getAttribute('width')),
+        });
+      }
+      if (win.__sampling) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+
+  await page.locator('[data-quick="housing"]').click();
+  await page.getByRole('button', { name: 'Change %', exact: true }).click();
+  await page.waitForTimeout(550);
+
+  if (isMobile) await page.locator('[data-side="1"] .picker summary').click();
+  await page.locator('[data-side="1"] [data-moment="lowest"]').click();
+  await page.waitForTimeout(550);
+
+  await page.locator('[data-swap]').click();
+  await page.waitForTimeout(550);
+
+  const samples = await page.evaluate(() => {
+    const win = window as unknown as { __barSamples?: { x0: number; w0: number; x1: number; w1: number }[]; __sampling?: boolean };
+    win.__sampling = false;
+    return win.__barSamples ?? [];
+  });
+  expect(samples.length).toBeGreaterThan(0);
+  for (const s of samples) {
+    expect(Math.abs(s.x0 - 300) < 0.5 || Math.abs(s.x0 + s.w0 - 300) < 0.5, `Bar 0 detached: x=${s.x0}, w=${s.w0}`).toBe(true);
+    expect(Math.abs(s.x1 - 300) < 0.5 || Math.abs(s.x1 + s.w1 - 300) < 0.5, `Bar 1 detached: x=${s.x1}, w=${s.w1}`).toBe(true);
+  }
+
+  const final0 = await page.locator('[data-bar="0"]').evaluate(el => ({ x: Number(el.getAttribute('x')), w: Number(el.getAttribute('width')) }));
+  const final1 = await page.locator('[data-bar="1"]').evaluate(el => ({ x: Number(el.getAttribute('x')), w: Number(el.getAttribute('width')) }));
+  expect(final0.w).toBeGreaterThan(5);
+  expect(final0.x).toBeLessThan(300);
+  expect(Math.abs(final0.x + final0.w - 300)).toBeLessThan(0.5);
+  expect(final1.w).toBeGreaterThan(5);
+  expect(Math.abs(final1.x - 300)).toBeLessThan(0.5);
+});
+
+test('Growth curves animate on entry and complete cleanly under normal and reduced motion', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await open(page);
+
+  await page.getByRole('button', { name: 'Growth', exact: true }).click();
+  await expect(page.locator('[data-growth-svg] path')).toHaveCount(2);
+
+  await expect.poll(async () => page.locator('[data-growth-svg]').evaluate(svg => ({
+    offsets: Array.from(svg.querySelectorAll('path')).map(p => p.getAttribute('stroke-dashoffset')),
+    radii: Array.from(svg.querySelectorAll('circle')).map(c => c.getAttribute('r')),
+    opacitiesSettled: Array.from(svg.querySelectorAll('text')).every(t => t.style.opacity === ''),
+  }))).toEqual({
+    offsets: [null, null],
+    radii: ['5.5', '5.5'],
+    opacitiesSettled: true,
+  });
+
+  await page.getByRole('button', { name: 'Around peak', exact: true }).click();
+  await expect.poll(async () => page.locator('[data-growth-svg]').evaluate(svg => ({
+    offsets: Array.from(svg.querySelectorAll('path')).map(p => p.getAttribute('stroke-dashoffset')),
+    radii: Array.from(svg.querySelectorAll('circle')).map(c => c.getAttribute('r')),
+  }))).toEqual({ offsets: [null, null], radii: ['5.5', '5.5'] });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await page.getByRole('button', { name: 'Growth', exact: true }).click();
+  const immediate = await page.locator('[data-growth-svg]').evaluate(svg => ({
+    offsets: Array.from(svg.querySelectorAll('path')).map(p => p.getAttribute('stroke-dashoffset')),
+    radii: Array.from(svg.querySelectorAll('circle')).map(c => c.getAttribute('r')),
+  }));
+  expect(immediate).toEqual({ offsets: [null, null], radii: ['5.5', '5.5'] });
+  expect(errors).toEqual([]);
+});
