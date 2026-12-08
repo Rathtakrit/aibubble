@@ -3,7 +3,7 @@ import type { VisitStorage } from "./visit.ts";
 export type Guess = { choice: "already" } | { choice: "never" } | { choice: "when"; month: string };
 export type Totals = { total: number; already: number; never: number; when: Record<string, number> };
 
-export const voteYears = ["2027", "2028", "2029", "2030", "2031"] as const;
+export const voteYears = ["2027", "2028", "2029", "2030"] as const;
 export const voteQuarters = [
   { id: "03", label: "Q1" },
   { id: "06", label: "Q2" },
@@ -17,15 +17,15 @@ export function quarterEndMonth(month: string): string {
 }
 
 export function quarterIndex(month: string): number | null {
-  const match = /^(202[7-9]|203[01])-(0[1-9]|1[0-2])$/.exec(month);
+  const match = /^(202[7-9]|2030)-(0[1-9]|1[0-2])$/.exec(month);
   return match && match[0] === month ? (Number(match[1]) - 2027) * 4 + Math.floor((Number(match[2]) - 1) / 3) : null;
 }
 
-const quarterX = (quarter: number) => 56 + quarter * (350 - 56) / 19;
+const quarterX = (quarter: number) => 56 + quarter * (350 - 56) / 15;
 const dotY = (row: number) => 128 - row * 6.2;
 
 export function layoutGuesses(totals: Totals, guess: Guess | null) {
-  const counts = Array<number>(20).fill(0);
+  const counts = Array<number>(16).fill(0);
   for (const [month, count] of Object.entries(totals.when)) {
     const quarter = quarterIndex(month);
     if (quarter !== null) counts[quarter] += count;
@@ -52,7 +52,7 @@ export function layoutGuesses(totals: Totals, guess: Guess | null) {
     : guess?.choice === "never" ? { x: 378, y: 125 - neverR * 2 }
     : pickedQuarter === null ? null
     : { x: quarterX(pickedQuarter), y: dotY(Math.max(0, rows[pickedQuarter] - 1)) };
-  const ticks = [0, 4, 8, 12, 16].map(quarter => ({ x: quarterX(quarter), label: String(2027 + quarter / 4) }));
+  const ticks = [0, 4, 8, 12].map(quarter => ({ x: quarterX(quarter), label: String(2027 + quarter / 4) }));
   return { dotValue, dots, alreadyR, neverR, median, you, ticks };
 }
 

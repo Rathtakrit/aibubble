@@ -6,7 +6,7 @@ import { inDateOrder } from '../src/lib/timeline.ts';
 import type { Totals } from '../src/lib/vote.ts';
 
 const totals: Totals = { total: 102, already: 16, never: 20, when: {
-  '2027-01': 4, '2027-06': 8, '2028-04': 14, '2028-08': 30, '2029-01': 7, '2031-02': 3,
+  '2027-01': 4, '2027-06': 8, '2028-04': 14, '2028-08': 30, '2029-01': 7, '2030-02': 3,
 } };
 const card = (page: Page) => page.locator('[data-block="vote"]:visible');
 const voteHeader = (page: Page) => page.locator('.header-vote:visible');
@@ -35,7 +35,7 @@ async function openFromStory(page: Page) {
   await expect(card(page).getByRole('heading', { name: 'When will the AI bubble pop?' })).toBeVisible();
 }
 
-test('story vote is lazy, persists across reload, and can be changed', async ({ page }) => {
+test('story vote is lazy, persists across reload, and can be changed', async ({ page }, { project }) => {
   const requests = await mockVotes(page);
   await page.goto('/');
   await expect(page.locator('[data-block="story"]:visible')).toBeVisible();
@@ -58,9 +58,13 @@ test('story vote is lazy, persists across reload, and can be changed', async ({ 
     expect(overflow).toBeLessThanOrEqual(0);
   };
   await checkFit();
+  await expect(card(page).locator('[data-vote-form]')).not.toContainText('Pick one.');
+  if (project.name === 'desktop') {
+    await expect(page.locator('.vote-body')).toHaveCSS('border-top-width', '0px');
+  }
   await button(page, 'It will pop in...').click();
   const yearsGroup = card(page).getByRole('group', { name: 'Year' });
-  await expect(yearsGroup.getByRole('button')).toHaveText(['2027', '2028', '2029', '2030', '2031']);
+  await expect(yearsGroup.getByRole('button')).toHaveText(['2027', '2028', '2029', '2030']);
   const quartersGroup = card(page).getByRole('group', { name: 'Quarter' });
   await expect(quartersGroup.getByRole('button')).toHaveText(['Q1', 'Q2', 'Q3', 'Q4']);
   const year = yearsGroup.getByRole('button', { name: '2028' });

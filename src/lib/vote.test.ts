@@ -7,11 +7,11 @@ import type { Totals } from "./vote.ts";
 
 const empty: Totals = { total: 0, already: 0, never: 0, when: {} };
 
-test("month keys cover exactly 20 quarters from January 2027 through 2031", () => {
-  for (const [month, quarter] of [["2027-01", 0], ["2027-03", 0], ["2027-04", 1], ["2031-10", 19], ["2031-12", 19]] as const) {
+test("month keys cover exactly 16 quarters from January 2027 through 2030", () => {
+  for (const [month, quarter] of [["2027-01", 0], ["2027-03", 0], ["2027-04", 1], ["2030-10", 15], ["2030-12", 15]] as const) {
     assert.equal(quarterIndex(month), quarter);
   }
-  for (const month of ["2026-12", "2032-01", "2036-12", "2027-1", "2027-00", "2027-13", "2027-01\n", ""]) {
+  for (const month of ["2026-12", "2031-01", "2031-12", "2032-01", "2036-12", "2027-1", "2027-00", "2027-13", "2027-01\n", ""]) {
     assert.equal(quarterIndex(month), null);
   }
 });
@@ -24,8 +24,8 @@ test("quarterEndMonth maps any calendar month to its end-of-quarter code", () =>
 
 test("quarters share one dot scale, and endpoint areas use that same scale", () => {
   const layout = layoutGuesses({ total: 48, already: 12, never: 3, when: {
-    "2027-01": 15, "2027-03": 15, "2031-12": 3,
-  } }, { choice: "when", month: "2031-12" });
+    "2027-01": 15, "2027-03": 15, "2030-12": 3,
+  } }, { choice: "when", month: "2030-12" });
   assert.equal(layout.dotValue, 3);
   assert.equal(layout.dots.filter(dot => dot.x === 56).length, 10);
   assert.deepEqual(layout.dots.slice(0, 2), [{ x: 56, y: 128 }, { x: 56, y: 121.8 }]);
@@ -38,10 +38,10 @@ test("quarters share one dot scale, and endpoint areas use that same scale", () 
 
 test("the middle quarter uses dated vote counts, not rounded dots or endpoint votes", () => {
   const { median, ticks } = layoutGuesses({ total: 100, already: 70, never: 20, when: {
-    "2027-01": 3, "2028-04": 2, "2028-06": 3, "2031-12": 2,
+    "2027-01": 3, "2028-04": 2, "2028-06": 3, "2030-12": 2,
   } }, null);
-  assert.deepEqual(median, { quarter: 5, x: 56 + 5 * 294 / 19, label: "Q2 2028" });
-  assert.deepEqual(ticks.map(tick => tick.label), ["2027", "2028", "2029", "2030", "2031"]);
+  assert.deepEqual(median, { quarter: 5, x: 56 + 5 * 294 / 15, label: "Q2 2028" });
+  assert.deepEqual(ticks.map(tick => tick.label), ["2027", "2028", "2029", "2030"]);
 });
 
 test("empty results have no visible marks or middle guess", () => {
@@ -69,7 +69,7 @@ test("guesses and the voter UUID persist, and bad entries are ignored", () => {
   assert.match(voter, /^[\da-f-]{36}$/);
   assert.equal(entries.get("aibubble-voter"), voter);
   assert.equal(voterId(storage), voter);
-  entries.set("aibubble-pop-guess", '{"choice":"when","month":"2032-01"}');
+  entries.set("aibubble-pop-guess", '{"choice":"when","month":"2031-01"}');
   assert.equal(readGuess(storage), null);
   entries.set("aibubble-pop-guess", "{");
   assert.equal(readGuess(storage), null);

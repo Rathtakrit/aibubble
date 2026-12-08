@@ -22,7 +22,7 @@ Public repository for [bubble.rathtakrit.com](https://bubble.rathtakrit.com). Ev
 - Keep an HTTPS source link on every company value, deal, news item, and CPI entry in `data/`.
 - Write in plain words and explain investment terms the first time they appear.
 - Keep desktop (`>= 900px`) and phone (`360x780` and `390x844`) clean. Touch targets must be at least `44px`, phone Story, Explore, and Compare must fit without vertical scroll on normal phones, and animations must respect `prefers-reduced-motion`.
-- Keep Vote backward-compatible with existing `YYYY-MM` rows in D1. Quarters `Q1` through `Q4` map to end-of-quarter months `03`, `06`, `09`, and `12` through `2031-12`.
+- Keep Vote backward-compatible with existing `YYYY-MM` rows in D1. Quarters `Q1` through `Q4` map to end-of-quarter months `03`, `06`, `09`, and `12` through `2030-12`.
 
 ## Checks before finishing
 

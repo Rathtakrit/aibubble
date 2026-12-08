@@ -1701,12 +1701,12 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
     gap: clamp(16px, calc((100vw - 900px) / 4), 40px);
     align-items: start;
   }
-  .vote-body { border-top: 1px solid var(--ink); }
+  .vote-card { padding-top: 8px; }
 }
 
 @media (min-width: 900px) and (max-height: 800px) {
   .vote-page { padding: 16px 24px 20px; }
-  .vote-card { padding: 20px 24px; }
+  .vote-card { padding: 8px 24px 20px; }
 }
 
 @media (width < 900px) {
@@ -1818,7 +1818,7 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 }
 
 .vote-pills { display: grid; gap: 6px; }
-.vote-years { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.vote-years { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .vote-quarters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .vote-pills button[aria-pressed="true"] {
   border-color: var(--ink);

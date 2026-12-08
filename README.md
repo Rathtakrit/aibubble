@@ -13,7 +13,7 @@ Live site at [bubble.rathtakrit.com](https://bubble.rathtakrit.com).
 - **Story.** Guided chapters walk through AI (11 chapters), dot-com (9), and housing (9). Open **All chapters** to jump around, or keep going past the last chapter into Explore mode.
 - **Explore.** Move along the timeline day by day to watch bubbles resize, trace color-coded money arrows (investment, cloud, chip, takeover, loan, and rescue deals), and read sourced news cards.
 - **Compare.** Put any two bubbles or company subsets side by side at Start, Lowest, Peak, or Latest. Measure by Size, Change %, or Growth, with an optional US CPI-U inflation adjustment toggle.
-- **Will it pop?** Pick when you think the AI bubble pops (`Q1 2027` to `Q4 2031`, or `Never`) and view the live reader vote chart.
+- **Will it pop?** Pick when you think the AI bubble pops (`Q1 2027` to `Q4 2030`, or `Never`) and view the live reader vote chart.
 
 ## Tech stack
 

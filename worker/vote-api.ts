@@ -23,8 +23,8 @@ export function parseVote(body: unknown, now: Date): Vote | string {
   if (choice !== "already" && choice !== "never" && choice !== "when") return "Unknown guess.";
   if (choice !== "when") return { voter: voter.toLowerCase(), choice, month: null };
   if (typeof month !== "string" || month.length !== 7 || !monthFormat.test(month) ||
-      month < now.toISOString().slice(0, 7) || month > "2031-12") {
-    return "Choose a quarter through Q4 2031.";
+      month < now.toISOString().slice(0, 7) || month > "2030-12") {
+    return "Choose a quarter through Q4 2030.";
   }
   return { voter: voter.toLowerCase(), choice, month };
 }

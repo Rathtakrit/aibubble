@@ -90,12 +90,12 @@ test("a second guess from the same voter replaces the first and already ignores 
 });
 
 test("the last allowed month works", async () => {
-  const response = await post(fakeDB(), { ...guess, month: "2031-12" });
+  const response = await post(fakeDB(), { ...guess, month: "2030-12" });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ...emptyTotals, total: 1, when: { "2031-12": 1 } });
+  assert.deepEqual(await response.json(), { ...emptyTotals, total: 1, when: { "2030-12": 1 } });
 });
 
-for (const month of ["2026-11", "2032-01", "2036-12", "2026-13", "2026-1", "2026-12\n", undefined]) {
+for (const month of ["2026-11", "2031-01", "2032-01", "2036-12", "2026-13", "2026-1", "2026-12\n", undefined]) {
   test(`invalid month ${JSON.stringify(month)} is rejected`, async () => {
     const env = fakeDB();
     const response = await post(env, { ...guess, month });

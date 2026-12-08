@@ -595,7 +595,6 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             <p class="vote-kicker">Your guess</p>
             <h2 tabindex="-1" data-vote-title>When will the AI bubble pop?</h2>
             <div class="vote-stack" data-vote-form>
-              <p class="vote-note">Pick one. You get one guess and can change it anytime.</p>
               <div class="vote-choices">
                 {voteChoices.map(choice => (
                   <button type="button" data-action="vote-pick" data-vote-choice={choice.id} aria-pressed="false">
