@@ -687,7 +687,7 @@ if (root) {
     let start: number | null = null;
     const tick = (now: number) => {
       start ??= now;
-      const raw = !animate || reducedMotion.matches ? 1 : (now - start) / 400;
+      const raw = !animate || reducedMotion.matches ? 1 : (now - start) / 650;
       const progress = Math.max(0, Math.min(raw, 1));
       const eased = 1 - Math.pow(1 - progress, 3);
       for (const t of tweens) {
