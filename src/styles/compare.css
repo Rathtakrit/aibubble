@@ -15,6 +15,9 @@ p { margin: 0; }
 h1 { margin: 0; font-size: 48px; line-height: 1.05; }
 h2 { font-size: 32px; margin: 0; }
 .heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.heading-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.inflation-toggle { min-height: 44px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 999px; background: transparent; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.inflation-toggle[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
 button { cursor: pointer; color: var(--ink); min-height: 44px; }
 button:disabled { cursor: default; color: var(--ink-2); }
 .segments { display: flex; border: 1px solid var(--ink); border-radius: 999px; padding: 3px; gap: 2px; flex-shrink: 0; }
@@ -144,10 +147,12 @@ dialog input { accent-color: var(--accent); width: 20px; height: 20px; flex-shri
   .mode-button { flex: 1 1 0; justify-content: center; min-width: 0; padding: 0; min-height: 44px; height: 44px; border-radius: 999px; color: var(--ink); font-size: 12px; font-weight: 600; opacity: 1; white-space: nowrap; }
   .mode-switch .nav-current { background: var(--ink); color: var(--paper); text-decoration: none; }
   main { padding: 12px 16px 16px; gap: 12px; }
-  .heading { order: 0; justify-content: flex-end; }
+  .heading { order: 0; justify-content: stretch; }
   .heading > div:first-child { display: none; }
+  .heading-controls { width: 100%; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
+  .inflation-toggle { padding: 0 10px; font-size: 12px; flex-shrink: 0; }
   .segments { padding: 2px; }
-  .segments button { font-size: 13px; padding: 0 10px; }
+  .segments button { font-size: 13px; padding: 0 9px; }
   .workbench { order: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; container-type: inline-size; }
   /* One column that never widens: an open shelf overflows it, so the side's bar stays in its own column. */
   .exposure { --side-inset: 11px; display: grid; grid-column: 1; grid-row: 1 / span 2; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; padding-left: var(--side-inset); }
