@@ -255,6 +255,7 @@ const PUBLISHERS: Record<string, string> = {
   "federalreserve.gov": "Federal Reserve",
   "federalreservehistory.org": "Fed History",
   "fraser.stlouisfed.org": "FRASER",
+  "fred.stlouisfed.org": "FRED (US BLS)",
   "goldmansachs.com": "Goldman Sachs",
   "govinfo.gov": "GovInfo",
   "home.treasury.gov": "US Treasury",

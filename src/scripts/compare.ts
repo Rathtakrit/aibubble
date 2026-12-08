@@ -1,4 +1,7 @@
 import {
+  adjustDatasetForInflation,
+  cpiBaseLabel,
+  cpiData,
   datasets,
   changeLine,
   comparisonLine,
@@ -89,6 +92,7 @@ if (root) {
 
   let measure: Measure = "size";
   let growthView: GrowthView = "indexed";
+  let inflation = false;
   let inspected: { sideIndex: 0 | 1; companyId: string } | null = null;
   let focusedSide: 0 | 1 | null = null;
   let hoverFocusSide: 0 | 1 | null = null;
@@ -109,6 +113,7 @@ if (root) {
     }
     if (queryState.measure) measure = queryState.measure;
     if (queryState.growthView) growthView = queryState.growthView;
+    if (queryState.inflation !== undefined) inflation = queryState.inflation;
   } else if (window.location.search === "") {
     const savedCompare = readVisit(window.location.pathname, visitStorage)?.compare;
     for (const [index, pick] of (savedCompare?.sides ?? []).slice(0, 2).entries()) {
@@ -128,6 +133,7 @@ if (root) {
     if (savedCompare?.growthView === "indexed" || savedCompare?.growthView === "dollars" || savedCompare?.growthView === "peak") {
       growthView = savedCompare.growthView;
     }
+    if (typeof savedCompare?.inflation === "boolean") inflation = savedCompare.inflation;
   }
 
   let playerSide = "0";
@@ -176,12 +182,13 @@ if (root) {
   // One frame per side index, kept until that side's dataset, date or ticked set changes, so
   // ticking a company repacks one drawing, not both.
   const frameSlots: { key: string; frame: Frame }[] = [];
-  const frameKey = (side: Side) => `${side.dataset.id}|${side.date}|${side.players ? [...side.players].sort().join(",") : "*"}`;
+  const frameKey = (side: Side) => `${side.dataset.id}|${side.date}|${inflation ? "real" : "nom"}|${side.players ? [...side.players].sort().join(",") : "*"}`;
   const frameFor = (side: Side, index: number): Frame => {
     const key = frameKey(side);
     const slot = frameSlots[index];
     if (slot && slot.key === key) return slot.frame;
-    const selected = selectedDataset(side);
+    const baseSelected = selectedDataset(side);
+    const selected = inflation ? adjustDatasetForInflation(baseSelected) : baseSelected;
     const snapshot = totalOn(selected, side.date);
     const start = moments(side.dataset).start!;
     const baseline = totalOn(selected, start);
@@ -226,7 +233,8 @@ if (root) {
     const share = frame.total > 0 ? (entry.value / frame.total) * 100 : 0;
     const shareText = share > 0 && share < 1 ? "<1%" : `${Math.round(share)}%`;
     query("[data-readout-name]").textContent = `${entry.company.name} · ${sideLabel}`;
-    query("[data-readout-meta]").textContent = `${formatTotal(entry.value)} · ${shareText} of ${sideLabel} · ${dayLabel(entry.point.date)}`;
+    const metaText = `${formatTotal(entry.value)} · ${shareText} of ${sideLabel} · ${dayLabel(entry.point.date)}`;
+    query("[data-readout-meta]").textContent = inflation ? `${metaText} · ${cpiBaseLabel()} $` : metaText;
     const link = query<HTMLAnchorElement>("[data-readout-source]");
     link.href = entry.point.source;
     link.textContent = `${publisherName(entry.point.source)}, ${dayLabel(entry.point.date)} ↗`;
@@ -243,8 +251,8 @@ if (root) {
   const syncPlayerPanels = () => {
     const groups = query("[data-player-groups]");
     sides.forEach((side, index) => {
-      const entries = totalOn(side.dataset, side.date).values;
-      const key = `${side.dataset.id}|${side.date}|${entries.map((entry) => entry.company.id).join(",")}`;
+      const entries = totalOn(inflation ? adjustDatasetForInflation(side.dataset) : side.dataset, side.date).values;
+      const key = `${side.dataset.id}|${side.date}|${inflation ? "real" : "nom"}|${entries.map((entry) => entry.company.id).join(",")}`;
       if (!playerPanels[index] || playerPanelKeys[index] !== key) {
         const fieldset = document.createElement("fieldset");
         fieldset.dataset.playerPanel = String(index);
@@ -294,11 +302,12 @@ if (root) {
   const sourceFrames: (Frame | null)[] = [];
   const sourceBaselines: (boolean | null)[] = [];
   const sourceMeasures: (Measure | null)[] = [];
+  const sourceInflations: (boolean | null)[] = [];
   const syncSourcePanels = (frames: Frame[]) => {
     const sources = query("[data-sources]");
     frames.forEach((frame, index) => {
       const baseline = sourcePeriod === "start";
-      if (sourcePanels[index] && sourceFrames[index] === frame && sourceBaselines[index] === baseline && sourceMeasures[index] === measure) return;
+      if (sourcePanels[index] && sourceFrames[index] === frame && sourceBaselines[index] === baseline && sourceMeasures[index] === measure && sourceInflations[index] === inflation) return;
       const section = document.createElement("section");
       section.dataset.sourcePanel = String(index);
       addText(section, "h3", `${index === 0 ? "A" : "B"} · ${names[sides[index].dataset.id]} · ${dayLabel(baseline ? frame.start : sides[index].date)}`);
@@ -323,6 +332,15 @@ if (root) {
         link.textContent = `${names[sides[index].dataset.id]} burst · ${publisherName(burst.source)}, ${dayLabel(burst.date)} ↗`;
         grid.append(link);
       }
+      if (inflation) {
+        const link = document.createElement("a");
+        link.className = "source";
+        link.href = cpiData.source;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = `US CPI-U (${cpiBaseLabel()} dollars) · ${publisherName(cpiData.source)}, ${dayLabel(cpiData.base_date)} ↗`;
+        grid.append(link);
+      }
       if (!grid.childElementCount) addText(grid, "p", "No recorded values selected.");
       section.append(grid);
       const previous = sourcePanels[index];
@@ -330,6 +348,7 @@ if (root) {
       sourceFrames[index] = frame;
       sourceBaselines[index] = baseline;
       sourceMeasures[index] = measure;
+      sourceInflations[index] = inflation;
       if (previous) previous.replaceWith(section);
       else sources.append(section);
       if (sources.children[index] !== section) sources.insertBefore(section, sources.children[index] ?? null);
@@ -354,11 +373,13 @@ if (root) {
       && sides[0].pick.kind === "moment" && sides[0].pick.moment === "lowest" && !sides[0].players
       && sides[1].dataset.id === "dotcom"
       && sides[1].pick.kind === "moment" && sides[1].pick.moment === "peak" && !sides[1].players
-      && measure === "size";
+      && measure === "size"
+      && !inflation;
     const queryString = formatCompareQuery({
       sides: [toQuerySide(sides[0]), toQuerySide(sides[1])],
       measure,
       growthView,
+      inflation,
     }, isDefault);
     const nextAddress = `${window.location.pathname}${queryString}`;
     if (nextAddress !== `${window.location.pathname}${window.location.search}`) {
@@ -372,6 +393,7 @@ if (root) {
           : { dataset: side.dataset.id, moment: side.pick.moment }),
         measure,
         growthView,
+        inflation,
       },
     };
     const value = JSON.stringify(visit);
@@ -395,6 +417,10 @@ if (root) {
     query("[data-size-legend]").toggleAttribute("hidden", measure !== "size");
     query("[data-change]").toggleAttribute("hidden", measure !== "change");
     query("[data-growth]").toggleAttribute("hidden", measure !== "growth");
+    query("[data-inflation]").setAttribute("aria-pressed", String(inflation));
+    query("[data-currency-note]").textContent = inflation
+      ? `Circle area = total value of chosen companies, on one scale. Value means what they are worth together. Adjusted to ${cpiBaseLabel()} US dollars using US CPI-U (Consumer Price Index, a measure of average US consumer prices); B = billion, T = trillion.`
+      : "Circle area = total value of chosen companies, on one scale. Value means what they are worth together. US dollars, not adjusted for inflation; B = billion, T = trillion.";
     for (const button of root!.querySelectorAll<HTMLButtonElement>("[data-measure]")) {
       button.setAttribute("aria-pressed", String(button.dataset.measure === measure));
     }
@@ -783,6 +809,8 @@ if (root) {
       if (inspected) inspected = { ...inspected, sideIndex: inspected.sideIndex === 0 ? 1 : 0 };
     } else if (button.dataset.measure) {
       measure = button.dataset.measure as Measure;
+    } else if (button.hasAttribute("data-inflation")) {
+      inflation = !inflation;
     } else if (button.dataset.growthView) {
       growthView = button.dataset.growthView as GrowthView;
     } else if (button.dataset.quick) {

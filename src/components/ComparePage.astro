@@ -4,7 +4,7 @@ import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
 import HeaderVote from "./HeaderVote.astro";
-import { datasets, comparisonLine, formatTotal, moments, momentOptions, packedOn, recordedDates, topShare, totalOn } from "../lib/compare.ts";
+import { cpiBaseLabel, cpiData, datasets, comparisonLine, formatTotal, moments, momentOptions, packedOn, recordedDates, topShare, totalOn } from "../lib/compare.ts";
 import { dayLabel } from "../lib/timeline.ts";
 import PhonePagePicker from "./PhonePagePicker.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
@@ -30,6 +30,8 @@ const frames = defaults.map(({ dataset, moment }) => {
   };
 });
 const maximum = Math.max(...frames.map((f) => f.total), 1);
+const inflationBaseLabel = cpiBaseLabel();
+const inflationBaseYear = cpiData.base_date.slice(0, 4);
 ---
 <!doctype html>
 <html lang="en">
@@ -60,10 +62,22 @@ const maximum = Math.max(...frames.map((f) => f.total), 1);
       <main id="compare">
         <div class="heading">
           <div><h1>Compare the bubbles</h1></div>
-          <div class="segments" role="group" aria-label="Measure">
-            <button type="button" data-measure="size" aria-pressed="true">Size</button>
-            <button type="button" data-measure="change" aria-pressed="false">Change %</button>
-            <button type="button" data-measure="growth" aria-pressed="false">Growth</button>
+          <div class="heading-controls">
+            <button
+              type="button"
+              class="inflation-toggle"
+              data-inflation
+              aria-pressed="false"
+              title={`Convert past values to ${inflationBaseLabel} dollars using US CPI-U (Consumer Price Index)`}
+            >
+              <span class="desktop-word">Adjust for inflation</span>
+              <span class="phone-word">{inflationBaseYear} dollars</span>
+            </button>
+            <div class="segments" role="group" aria-label="Measure">
+              <button type="button" data-measure="size" aria-pressed="true">Size</button>
+              <button type="button" data-measure="change" aria-pressed="false">Change %</button>
+              <button type="button" data-measure="growth" aria-pressed="false">Growth</button>
+            </div>
           </div>
         </div>
         <div class="quick-questions" role="group" aria-label="Quick questions">
@@ -154,7 +168,7 @@ const maximum = Math.max(...frames.map((f) => f.total), 1);
           </div>
         </div>
         <dialog data-dialog="players" aria-labelledby="players-title"><form method="dialog"><h2 id="players-title">Players</h2><button>Close</button></form><div class="segments player-side-switch" role="group" aria-label="Players side"><button type="button" data-player-side="0" aria-pressed="true">A</button><button type="button" data-player-side="1" aria-pressed="false">B</button></div><div data-player-groups></div></dialog>
-        <dialog data-dialog="sources" aria-labelledby="sources-title"><form method="dialog"><h2 id="sources-title">Sources</h2><button>Close</button></form><div class="source-controls"><div class="segments source-side-switch" role="group" aria-label="Source side"><button type="button" data-source-side="0" aria-pressed="true">A</button><button type="button" data-source-side="1" aria-pressed="false">B</button></div><div class="segments" data-source-period-control hidden role="group" aria-label="Source moment"><button type="button" data-source-period="chosen" aria-pressed="true">Chosen</button><button type="button" data-source-period="start" aria-pressed="false">Start</button></div></div><div data-sources></div><div class="source-pagination" data-source-pagination hidden><button type="button" data-source-page="previous">Previous</button><span data-source-page-label></span><button type="button" data-source-page="next">Next</button></div><div class="foot"><p>Circle area = total value of chosen companies, on one scale. Value means what they are worth together. US dollars, not adjusted for inflation; B = billion, T = trillion.</p><p>Mostly year-end records: lowest/highest mean recorded. Records carry forward. AI Current is the latest record; AI includes private-company valuations (estimated worth of companies without publicly traded shares). Yearly average growth (CAGR, compound annual growth rate) is the steady yearly rate from Start to the chosen date. Past bubbles do not predict what happens next.</p><div data-missing></div></div></dialog>
+        <dialog data-dialog="sources" aria-labelledby="sources-title"><form method="dialog"><h2 id="sources-title">Sources</h2><button>Close</button></form><div class="source-controls"><div class="segments source-side-switch" role="group" aria-label="Source side"><button type="button" data-source-side="0" aria-pressed="true">A</button><button type="button" data-source-side="1" aria-pressed="false">B</button></div><div class="segments" data-source-period-control hidden role="group" aria-label="Source moment"><button type="button" data-source-period="chosen" aria-pressed="true">Chosen</button><button type="button" data-source-period="start" aria-pressed="false">Start</button></div></div><div data-sources></div><div class="source-pagination" data-source-pagination hidden><button type="button" data-source-page="previous">Previous</button><span data-source-page-label></span><button type="button" data-source-page="next">Next</button></div><div class="foot"><p data-currency-note>Circle area = total value of chosen companies, on one scale. Value means what they are worth together. US dollars, not adjusted for inflation; B = billion, T = trillion.</p><p>Mostly year-end records: lowest/highest mean recorded. Records carry forward. AI Current is the latest record; AI includes private-company valuations (estimated worth of companies without publicly traded shares). Yearly average growth (CAGR, compound annual growth rate) is the steady yearly rate from Start to the chosen date. Past bubbles do not predict what happens next.</p><div data-missing></div></div></dialog>
       </main>
     </div>
     <script>import "../scripts/compare.ts";</script>

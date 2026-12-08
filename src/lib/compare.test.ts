@@ -3,6 +3,10 @@ import test from "node:test";
 // @ts-expect-error node:assert has no types in this repo
 import assert from "node:assert/strict";
 import {
+  adjustDatasetForInflation,
+  cpiBaseLabel,
+  cpiData,
+  cpiOn,
   datasets,
   changeLine,
   comparisonLine,
@@ -274,6 +278,7 @@ test("parseCompareQuery and formatCompareQuery round-trip cleanly and reject inv
         sides: parsed!.sides!,
         measure: "growth",
         growthView: "peak",
+        inflation: false,
       },
       false,
     ),
@@ -288,10 +293,35 @@ test("parseCompareQuery and formatCompareQuery round-trip cleanly and reject inv
         ],
         measure: "size",
         growthView: "indexed",
+        inflation: false,
       },
       true,
     ),
     "",
+  );
+  assert.deepEqual(parseCompareQuery("?a=ai:latest&i=1"), {
+    sides: [
+      { dataset: "ai", pick: { kind: "moment", moment: "latest" } },
+      { dataset: "dotcom", pick: { kind: "moment", moment: "peak" } },
+    ],
+    inflation: true,
+  });
+  assert.equal(parseCompareQuery("?i=0")?.inflation, false);
+  assert.equal(parseCompareQuery("?i=evil"), null);
+  assert.equal(
+    formatCompareQuery(
+      {
+        sides: [
+          { dataset: "ai", pick: { kind: "moment", moment: "lowest" } },
+          { dataset: "dotcom", pick: { kind: "moment", moment: "peak" } },
+        ],
+        measure: "size",
+        growthView: "indexed",
+        inflation: true,
+      },
+      false,
+    ),
+    "?a=ai:lowest&b=dotcom:peak&m=size&i=1",
   );
   assert.equal(parseCompareQuery("?a=evil:hack&b=dotcom:1800-01-01&m=bogus&g=nope"), null);
   const badPlayers = parseCompareQuery("?a=ai:latest&pa=../../etc");
@@ -301,4 +331,25 @@ test("parseCompareQuery and formatCompareQuery round-trip cleanly and reject inv
       { dataset: "dotcom", pick: { kind: "moment", moment: "peak" } },
     ],
   });
+});
+
+test("cpiOn, cpiBaseLabel, and adjustDatasetForInflation scale past values without mutating source data", () => {
+  assert.equal(cpiBaseLabel(), "Oct 2026");
+  assert.equal(cpiOn("1995-01-01"), 150.3);
+  assert.equal(cpiOn("1990-01-01"), cpiData.items[0].value);
+  assert.equal(cpiOn("2025-10-02"), cpiOn("2025-09-01"));
+  assert.equal(cpiOn("2026-11-14"), cpiOn(cpiData.base_date));
+
+  const dotcom = datasets[1];
+  const beforePeak = totalOn(dotcom, moments(dotcom).peak!).total;
+  const adjusted = adjustDatasetForInflation(dotcom);
+  assert.equal(totalOn(dotcom, moments(dotcom).peak!).total, beforePeak);
+
+  const realPeak = totalOn(adjusted, moments(dotcom).peak!).total;
+  assert.ok(realPeak > 8500 && realPeak < 9000, `Expected Dot-com real peak ~$8.8T, got ${realPeak}`);
+  assert.deepEqual(moments(adjusted), moments(dotcom));
+
+  const nomGrowth = growthSeries(dotcom, moments(dotcom).peak!);
+  const realGrowth = growthSeries(adjusted, moments(dotcom).peak!);
+  assert.ok((realGrowth.cagrPct ?? 0) < (nomGrowth.cagrPct ?? 0));
 });
