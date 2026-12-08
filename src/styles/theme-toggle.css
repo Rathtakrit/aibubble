@@ -1,0 +1,29 @@
+.theme-toggle:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 600 14px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theme-toggle:hover { color: var(--accent-dark); }
+
+@media (min-width: 900px) {
+  .site-header > .theme-toggle:not([hidden]) { display: none; }
+  .site-nav .theme-toggle { order: 1; margin-inline-start: -16px; }
+}
+
+@media (width < 900px) {
+  .site-nav .theme-toggle:not([hidden]) { display: none; }
+  :is(.map-top, .site-header):has(.page-pill[aria-expanded="true"]) .theme-toggle { position: relative; }
+  .map-top .theme-toggle:not([hidden]) { background: var(--paper); }
+}

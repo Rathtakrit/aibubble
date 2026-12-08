@@ -31,6 +31,7 @@ import { chapterProblems, chapterSources, orderChapterFiles } from "../lib/story
 import type { Chapter } from "../lib/story.ts";
 import { voteQuarters, voteYears } from "../lib/vote.ts";
 import HeaderVote from "./HeaderVote.astro";
+import ThemeToggle from "./ThemeToggle.astro";
 import PhonePagePicker from "./PhonePagePicker.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
 
@@ -123,6 +124,15 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script is:inline>
+      {
+        let savedTheme;
+        try { savedTheme = localStorage.getItem('theme'); } catch {}
+        document.documentElement.dataset.theme = savedTheme === 'light' || savedTheme === 'dark'
+          ? savedTheme
+          : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -141,6 +151,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
               aria-current={page.id === id ? "page" : undefined}>{page.label}</a>
           ))}
           <HeaderVote opensHere={!isPast} />
+          <ThemeToggle />
         </nav>
       </header>
 
@@ -461,6 +472,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
           <span class="wordmark-chip">Bubble</span>
           <PhonePagePicker current={id} />
           <HeaderVote opensHere={!isPast} />
+          <ThemeToggle />
         </header>
 
         <div class="map-side">

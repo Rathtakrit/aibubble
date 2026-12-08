@@ -1039,12 +1039,12 @@ body[data-mode="story"] .phone-legend {
 
 .timeline-summary { white-space: nowrap; }
 .timeline-strip { position: relative; width: 240px; height: 44px; }
-.timeline-strip-line { position: absolute; top: 14px; width: 100%; border-top: 2px solid #57534B; }
-.timeline-strip-dots span { position: absolute; top: 12.5px; width: 5px; height: 5px; border-radius: 50%; background: #57534B; transform: translateX(-50%); }
-.timeline-strip-bracket { position: absolute; top: 2px; height: 24px; box-sizing: border-box; border: 1.5px solid #1E3A8A; border-radius: 3px; background: rgb(30 58 138 / 12%); }
-.timeline-strip-current { position: absolute; top: 0; height: 28px; border-left: 2px solid #B42318; }
+.timeline-strip-line { position: absolute; top: 14px; width: 100%; border-top: 2px solid var(--ink-2); }
+.timeline-strip-dots span { position: absolute; top: 12.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-2); transform: translateX(-50%); }
+.timeline-strip-bracket { position: absolute; top: 2px; height: 24px; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 3px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.timeline-strip-current { position: absolute; top: 0; height: 28px; border-left: 2px solid var(--timeline-marker); }
 .timeline-strip input { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; opacity: 0; cursor: pointer; }
-.timeline-strip:focus-within { outline: 2px solid #1E3A8A; outline-offset: 3px; }
+.timeline-strip:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
 .timeline-strip-ends { position: absolute; inset: 28px 0 auto; display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; pointer-events: none; }
 .timeline-controls { display: flex; gap: 8px; flex-shrink: 0; }
 .timeline-controls button { min-width: 44px; min-height: 44px; padding: 0; border: 1px solid var(--ink); background: transparent; color: var(--ink); border-radius: 999px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -1057,7 +1057,7 @@ body[data-mode="explore"] .timeline-controls [data-action="story-explore"] { dis
 body[data-dataset="ai"][data-mode="story"] .timeline-controls [data-timeline-next][aria-label="Explore any day"] { display: flex; }
 .timeline-current { position: absolute; top: 28px; height: 36px; border-left: 2px solid var(--ink); pointer-events: none; }
 /* Only the marker draws a selection ring: the selected dot can change before it arrives. */
-.timeline-current::after { content: ""; position: absolute; top: 23px; left: -15px; width: 26px; height: 26px; box-sizing: border-box; border: 3px solid #B42318; border-radius: 50%; background: var(--paper); }
+.timeline-current::after { content: ""; position: absolute; top: 23px; left: -15px; width: 26px; height: 26px; box-sizing: border-box; border: 3px solid var(--timeline-marker); border-radius: 50%; background: var(--paper); }
 .timeline-current span { position: absolute; top: -28px; width: max-content; padding: 5px 10px; border-radius: 3px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 600; }
 
 .timeline-inner .timeline-axis {
@@ -1786,7 +1786,7 @@ body[data-mode="explore"][data-timeline-zoomed="true"] .timeline-label[data-time
 }
 
 .vote-choices button[aria-pressed="true"] {
-  background: #FBF7EF;
+  background: var(--surface-raised);
   border-color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--ink);
   font-weight: 600;

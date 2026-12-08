@@ -4,6 +4,7 @@ import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
 import HeaderVote from "../components/HeaderVote.astro";
+import ThemeToggle from "../components/ThemeToggle.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
 const pageTitle = `Page not found | ${SITE_NAME}`;
 ---
@@ -12,6 +13,15 @@ const pageTitle = `Page not found | ${SITE_NAME}`;
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script is:inline>
+      {
+        let savedTheme;
+        try { savedTheme = localStorage.getItem('theme'); } catch {}
+        document.documentElement.dataset.theme = savedTheme === 'light' || savedTheme === 'dark'
+          ? savedTheme
+          : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -24,8 +34,10 @@ const pageTitle = `Page not found | ${SITE_NAME}`;
         <nav class="site-nav mode-switch" aria-label="Sections">
           {pages.map(({ label, href }) => <a class="nav-item mode-button" href={href}>{label}</a>)}
           <HeaderVote />
+          <ThemeToggle />
         </nav>
         <HeaderVote />
+        <ThemeToggle />
       </header>
       <main>
         <h1>Page not found</h1>
