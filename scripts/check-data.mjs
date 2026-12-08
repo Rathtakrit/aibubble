@@ -488,6 +488,73 @@ for (const [name, pick] of [
   }
 }
 
+const CPI_FIELDS = ["series", "title", "source", "base_date", "items"];
+
+function checkCpi(value, status) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    problem("cpi.json", "file", "is not one JSON object");
+    return;
+  }
+  for (const key of Object.keys(value)) {
+    if (!CPI_FIELDS.includes(key)) problem("cpi.json", "file", `unknown field "${key}"`);
+  }
+  for (const key of ["series", "title"]) {
+    if (typeof value[key] !== "string" || value[key].trim() === "") {
+      problem("cpi.json", key, "is not a non-empty string");
+    }
+  }
+  if (typeof value.source !== "string") {
+    problem("cpi.json", "source", "is not a web address");
+  } else {
+    checkSource("cpi.json", "source", value.source, status);
+  }
+  if (!isRealDate(value.base_date)) {
+    problem("cpi.json", "base_date", `"${value.base_date}" is not a real calendar date in YYYY-MM-DD`);
+  }
+  if (!Array.isArray(value.items) || value.items.length === 0) {
+    problem("cpi.json", "items", "is not a non-empty list");
+    return;
+  }
+  let previousDate = "";
+  let foundBase = false;
+  for (const [index, item] of value.items.entries()) {
+    const where = `items[${index}]`;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      problem("cpi.json", where, "is not one object");
+      continue;
+    }
+    checkFields("cpi.json", where, item, [
+      { name: "date", type: "string" },
+      { name: "value", type: "number" },
+    ]);
+    if (typeof item.date === "string") {
+      if (!isRealDate(item.date)) {
+        problem("cpi.json", where, `date "${item.date}" is not a real calendar date in YYYY-MM-DD`);
+      } else {
+        if (previousDate && item.date <= previousDate) {
+          problem("cpi.json", where, `date ${item.date} must be strictly after ${previousDate}`);
+        }
+        previousDate = item.date;
+        if (item.date === value.base_date) foundBase = true;
+      }
+    }
+    if (typeof item.value === "number" && !(item.value > 0)) {
+      problem("cpi.json", where, "value is not a number above 0");
+    }
+  }
+  if (isRealDate(value.base_date) && !foundBase) {
+    problem("cpi.json", "base_date", `${value.base_date} does not match any item date`);
+  }
+}
+
+let cpi = null;
+try {
+  cpi = JSON.parse(readFileSync(join(dir, "cpi.json"), "utf8"));
+} catch (error) {
+  if (error.code !== "ENOENT") problem("cpi.json", "file", `cannot be read (${error.message})`);
+}
+if (cpi !== null) checkCpi(cpi, statusOf.companies);
+
 // 6. Result.
 if (problems.length > 0) {
   for (const line of problems) console.log(line);

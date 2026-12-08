@@ -1,5 +1,6 @@
 import aiCompanies from "../../data/companies.json" with { type: "json" };
 import aiValues from "../../data/values.json" with { type: "json" };
+import cpiJson from "../../data/cpi.json" with { type: "json" };
 import dotcomCompanies from "../../data/past/dotcom/companies.json" with { type: "json" };
 import dotcomMeta from "../../data/past/dotcom/meta.json" with { type: "json" };
 import dotcomValues from "../../data/past/dotcom/values.json" with { type: "json" };
@@ -41,8 +42,23 @@ export type GrowthSeries = {
   doublingYears: number | null;
 };
 
+export type CpiPoint = { readonly date: string; readonly value: number };
+export type CpiSeries = {
+  readonly series: string;
+  readonly title: string;
+  readonly source: string;
+  readonly base_date: string;
+  readonly items: readonly CpiPoint[];
+};
 export type CompareQuerySide = { dataset: DatasetId; pick: SidePick; players?: string[] };
-export type CompareQueryState = { sides: [CompareQuerySide, CompareQuerySide]; measure: Measure; growthView: GrowthView };
+export type CompareQueryState = {
+  sides: [CompareQuerySide, CompareQuerySide];
+  measure: Measure;
+  growthView: GrowthView;
+  inflation: boolean;
+};
+
+export const cpiData: CpiSeries = cpiJson as CpiSeries;
 
 export const datasets: CompareDataset[] = [
   { id: "ai", companies: aiCompanies.items as Company[], values: aiValues.items as ValuePoint[] },
@@ -66,6 +82,36 @@ function utcDay(date: string): number {
 
 function yearsBetween(from: string, to: string): number {
   return (utcDay(to) - utcDay(from)) / DAYS_PER_YEAR;
+}
+
+export function cpiOn(date: string, cpi: CpiSeries = cpiData): number {
+  let found = cpi.items[0];
+  for (const point of cpi.items) {
+    if (point.date <= date) found = point;
+    else break;
+  }
+  return found.value;
+}
+
+const monthYearFormat = new Intl.DateTimeFormat("en-GB", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function cpiBaseLabel(cpi: CpiSeries = cpiData): string {
+  return monthYearFormat.format(new Date(`${cpi.base_date}T00:00:00Z`));
+}
+
+export function adjustDatasetForInflation(dataset: CompareDataset, cpi: CpiSeries = cpiData): CompareDataset {
+  const baseValue = cpiOn(cpi.base_date, cpi);
+  return {
+    ...dataset,
+    values: dataset.values.map((point) => ({
+      ...point,
+      value_usd_bn: point.value_usd_bn * (baseValue / cpiOn(point.date, cpi)),
+    })),
+  };
 }
 
 export function recordedDates(dataset: CompareDataset): string[] {
@@ -295,6 +341,8 @@ export function parseCompareQuery(search: string): Partial<CompareQueryState> | 
   const measure = rawMeasure && VALID_MEASURES.has(rawMeasure) ? (rawMeasure as Measure) : undefined;
   const rawGrowthView = params.get("g");
   const growthView = rawGrowthView && VALID_GROWTH_VIEWS.has(rawGrowthView) ? (rawGrowthView as GrowthView) : undefined;
+  const rawInflation = params.get("i");
+  const inflation = rawInflation === "1" ? true : rawInflation === "0" ? false : undefined;
 
   const baseA = sideA ?? defaultQuerySide(0);
   const baseB = sideB ?? defaultQuerySide(1);
@@ -311,6 +359,7 @@ export function parseCompareQuery(search: string): Partial<CompareQueryState> | 
   }
   if (measure) out.measure = measure;
   if (growthView) out.growthView = growthView;
+  if (inflation !== undefined) out.inflation = inflation;
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -327,6 +376,9 @@ export function formatCompareQuery(state: CompareQueryState, isDefault: boolean)
   ];
   if (state.measure === "growth" && state.growthView !== "indexed") {
     parts.push(`g=${state.growthView}`);
+  }
+  if (state.inflation) {
+    parts.push("i=1");
   }
   if (state.sides[0].players !== undefined) {
     parts.push(`pa=${state.sides[0].players.map((id) => encodeURIComponent(id)).join(",")}`);

@@ -47,6 +47,7 @@ test("the page's zoom and Compare's picks are saved with its address", () => {
       ],
       measure: "growth",
       growthView: "peak",
+      inflation: true,
     },
   }, storage);
   assert.equal(readVisit("/", storage)?.zoom, "focused");
@@ -57,6 +58,7 @@ test("the page's zoom and Compare's picks are saved with its address", () => {
     ],
     measure: "growth",
     growthView: "peak",
+    inflation: true,
   });
   assert.equal(readVisit("/", storage)?.compare, undefined);
 });
@@ -121,6 +123,11 @@ test("a broken, empty or foreign entry is ignored, never sent to another host", 
   storage.items.set("aibubble.visit./compare", JSON.stringify({
     address: "/compare/",
     compare: { sides: [{ dataset: "ai", moment: "latest" }], measure: "growth", growthView: 42 },
+  }));
+  assert.equal(readVisit("/compare/", storage), null);
+  storage.items.set("aibubble.visit./compare", JSON.stringify({
+    address: "/compare/",
+    compare: { sides: [{ dataset: "ai", moment: "latest" }], measure: "size", inflation: "yes" },
   }));
   assert.equal(readVisit("/compare/", storage), null);
 });

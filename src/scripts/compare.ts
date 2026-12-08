@@ -359,6 +359,7 @@ if (root) {
       sides: [toQuerySide(sides[0]), toQuerySide(sides[1])],
       measure,
       growthView,
+      inflation: false,
     }, isDefault);
     const nextAddress = `${window.location.pathname}${queryString}`;
     if (nextAddress !== `${window.location.pathname}${window.location.search}`) {

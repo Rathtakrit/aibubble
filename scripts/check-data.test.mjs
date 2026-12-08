@@ -426,3 +426,33 @@ test("rejects a meta.json with a duplicate deal kind", () => {
   );
   expectFail(dir, "meta.json");
 });
+
+const validCpi = (overrides = {}) => ({
+  series: "CPIAUCNS",
+  title: "US CPI-U sample",
+  source: "https://example.com/cpi",
+  base_date: "2024-02-01",
+  items: [
+    { date: "2024-01-01", value: 308.4 },
+    { date: "2024-02-01", value: 310.3 },
+  ],
+  ...overrides,
+});
+
+test("accepts valid cpi.json and rejects malformed cpi.json", () => {
+  const ok = copyData();
+  write(ok, "cpi.json", validCpi());
+  expectOk(ok);
+
+  for (const bad of [
+    validCpi({ source: "http://example.com/cpi" }),
+    validCpi({ base_date: "2024-03-01" }),
+    validCpi({ items: [{ date: "2024-01-01", value: 0 }, { date: "2024-02-01", value: 310.3 }] }),
+    validCpi({ items: [{ date: "2024-02-01", value: 310.3 }, { date: "2024-01-01", value: 308.4 }] }),
+    validCpi({ extra: true }),
+  ]) {
+    const dir = copyData();
+    write(dir, "cpi.json", bad);
+    expectFail(dir, "cpi.json");
+  }
+});

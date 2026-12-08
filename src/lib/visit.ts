@@ -16,6 +16,7 @@ type VisitCompare = {
   sides: VisitCompareSide[];
   measure: string;
   growthView?: string;
+  inflation?: boolean;
 };
 
 export type Visit = {
@@ -57,6 +58,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isCompare(value: unknown): value is VisitCompare {
   if (!isRecord(value) || typeof value.measure !== "string" || !Array.isArray(value.sides)) return false;
   if (value.growthView !== undefined && typeof value.growthView !== "string") return false;
+  if (value.inflation !== undefined && typeof value.inflation !== "boolean") return false;
   return value.sides.every((side) =>
     isRecord(side)
     && typeof side.dataset === "string"
