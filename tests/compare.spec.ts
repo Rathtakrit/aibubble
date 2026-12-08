@@ -298,14 +298,14 @@ test('Change % bars grow from the 0% axis without sliding across it', async ({ p
 
   await page.locator('[data-quick="housing"]').click();
   await page.getByRole('button', { name: 'Change %', exact: true }).click();
-  await page.waitForTimeout(550);
+  await page.waitForTimeout(850);
 
   if (isMobile) await page.locator('[data-side="1"] .picker summary').click();
   await page.locator('[data-side="1"] [data-moment="lowest"]').click();
-  await page.waitForTimeout(550);
+  await page.waitForTimeout(850);
 
   await page.locator('[data-swap]').click();
-  await page.waitForTimeout(550);
+  await page.waitForTimeout(850);
 
   const samples = await page.evaluate(() => {
     const win = window as unknown as { __barSamples?: { x0: number; w0: number; x1: number; w1: number }[]; __sampling?: boolean };

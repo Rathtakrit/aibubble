@@ -569,7 +569,7 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     let start: number | null = null;
     const step = (now: number) => {
       start ??= now;
-      const progress = Math.max(0, Math.min(1, (now - start) / 550));
+      const progress = Math.max(0, Math.min(1, (now - start) / 900));
       applyCurvesFrame(progress);
       if (progress < 1) {
         nextState.animFrame = requestAnimationFrame(step);
@@ -587,7 +587,7 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     let start: number | null = null;
     const step = (now: number) => {
       start ??= now;
-      const progress = Math.max(0, Math.min(1, (now - start) / 350));
+      const progress = Math.max(0, Math.min(1, (now - start) / 550));
       const eased = 1 - Math.pow(1 - progress, 3);
       for (const spec of moving) {
         const from = spec.from!;
