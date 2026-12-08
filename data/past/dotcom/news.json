@@ -37,7 +37,7 @@
       "id": "1996-04-12-yahoo-ipo",
       "date": "1996-04-12",
       "title": "Yahoo sells shares at $13 each",
-      "summary": "Yahoo sold 2.6 million shares at $13 each on 12 April 1996; the stock closed its first day at $33.",
+      "summary": "Yahoo sold 2.6 million shares at $13 each on 12 April 1996, and the stock closed its first day at $33.",
       "players": [],
       "kind": "money",
       "key_date": false,
@@ -98,7 +98,7 @@
       "id": "1998-09-14-worldcom-mci-close",
       "date": "1998-09-14",
       "title": "WorldCom closes its MCI purchase",
-      "summary": "WorldCom agreed in November 1997 to buy MCI, and the acquisition closed on 14 September 1998; WorldCom put the price at about $40bn.",
+      "summary": "WorldCom closed its MCI purchase on 14 September 1998 for about $40bn after agreeing the deal in November 1997.",
       "players": [
         "worldcom"
       ],
@@ -122,7 +122,7 @@
       "id": "1998-11-13-theglobe-first-day",
       "date": "1998-11-13",
       "title": "theGlobe.com posts the biggest first day",
-      "summary": "theGlobe.com listed on 13 November 1998; the shares closed at $63.50, up 606% from the $9 offer price, the best first day for a company raising more than $5m.",
+      "summary": "theGlobe.com listed at $9 and closed at $63.50, up 606%, the best first day ever for a $5m-plus listing.",
       "players": [],
       "kind": "money",
       "key_date": false,
@@ -166,7 +166,7 @@
       "id": "1999-05-06-microsoft-att",
       "date": "1999-05-06",
       "title": "Microsoft to buy $5bn of AT&T securities",
-      "summary": "On 6 May 1999 Microsoft agreed to pay $5bn for new AT&T convertible trust preferred securities and warrants, winning more access to AT&T's cable networks.",
+      "summary": "Microsoft agreed to buy $5bn in AT&T convertible securities and warrants for wider access to its cable networks.",
       "players": [
         "microsoft",
         "at-t"
@@ -240,7 +240,7 @@
       "id": "2000-01-06-lucent-warning",
       "date": "2000-01-06",
       "title": "Lucent warns and the shares fall almost 30%",
-      "summary": "On 6 January 2000 Lucent said quarterly earnings would miss estimates; the next day the shares fell 20 points, and $64bn, almost 30% of its value, went.",
+      "summary": "Lucent warned quarterly earnings would miss estimates, sending shares down 20 points and wiping $64bn, nearly 30%, the next day.",
       "players": [
         "lucent"
       ],
@@ -404,7 +404,7 @@
       "id": "2000-06-30-qwest-us-west",
       "date": "2000-06-30",
       "title": "Qwest closes its purchase of US West",
-      "summary": "Qwest completed its $48bn purchase of the Baby Bell US West on 30 June 2000, the first merger of a long-distance carrier and a local phone company.",
+      "summary": "Qwest closed its $48bn purchase of US West, the first full merger of a long-distance and local phone firm.",
       "players": [
         "qwest",
         "us-west"
@@ -465,7 +465,7 @@
       "id": "2000-12-21-lucent-warning",
       "date": "2000-12-21",
       "title": "Lucent warning drags telecoms shares down",
-      "summary": "Lucent warned of a far bigger loss than expected; the shares fell nearly 20% and had lost 80% in 2000.",
+      "summary": "Lucent warned of a far bigger loss than expected, and shares fell nearly 20% to extend an 80% drop in 2000.",
       "players": [
         "lucent"
       ],
@@ -572,7 +572,7 @@
       "id": "2002-01-28-global-crossing-bankruptcy",
       "date": "2002-01-28",
       "title": "Global Crossing files for bankruptcy",
-      "summary": "Global Crossing filed for Chapter 11 with $22.4bn of assets and $12.4bn of debts; the shares had fallen 96% in a year.",
+      "summary": "Global Crossing filed for Chapter 11 with $22.4bn in assets and $12.4bn in debts after falling 96% in a year.",
       "players": [
         "global-crossing"
       ],
@@ -584,7 +584,7 @@
       "id": "2002-06-25-worldcom-fraud",
       "date": "2002-06-25",
       "title": "WorldCom admits $3.9bn of improper entries",
-      "summary": "On 25 June 2002 WorldCom said it would restate its accounts after finding $3.055bn of improper transfers in 2001 and $797m more in early 2002.",
+      "summary": "WorldCom said it would restate accounts after finding $3.055bn of improper transfers in 2001 and $797m in early 2002.",
       "players": [
         "worldcom"
       ],
@@ -621,7 +621,7 @@
       "id": "2002-10-09-nasdaq-low",
       "date": "2002-10-09",
       "title": "Nasdaq closes at a six-year low",
-      "summary": "On 9 October 2002 the Nasdaq composite closed at 1,114.11, a six-year low; the Wilshire 5000 was 50% below its March 2000 high, with $8.5tn gone.",
+      "summary": "The Nasdaq closed at a six-year low of 1,114.11, and the Wilshire 5000 sat 50% below its March 2000 high with $8.5tn lost.",
       "players": [],
       "kind": "money",
       "key_date": true,

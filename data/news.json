@@ -29,7 +29,7 @@
       "id": "2018-06-11-gpt-1-pretrain-then-fine-tune",
       "date": "2018-06-11",
       "title": "GPT-1: pretrain then fine-tune",
-      "summary": "The paper that showed training a model on raw text first, then tuning it for a task, beats task-specific models; it is dated 11 June 2018.",
+      "summary": "A paper on 11 June 2018 shows pretraining a model on raw text first, then tuning it for a task, beats task-only models.",
       "players": [],
       "kind": "science",
       "key_date": false,
@@ -129,7 +129,7 @@
       "id": "2021-07-15-alphafold-paper-published-in-nature",
       "date": "2021-07-15",
       "title": "AlphaFold paper published in Nature",
-      "summary": "The method behind the CASP14 result was published in full; DeepMind released structures for most known proteins in July 2022.",
+      "summary": "DeepMind publishes its protein-folding method in Nature and releases structures for most known proteins in July 2022.",
       "players": [
         "alphabet"
       ],
@@ -246,7 +246,7 @@
       "id": "2024-02-15-sora-shows-a-minute-of-video",
       "date": "2024-02-15",
       "title": "Sora shows a minute of video",
-      "summary": "Text-to-video previews good enough to be mistaken for footage; not released to the public then.",
+      "summary": "OpenAI previews text-to-video clips up to a minute long, held back from public release.",
       "players": [
         "openai"
       ],
@@ -258,7 +258,7 @@
       "id": "2024-03-04-claude-3-family-arrives",
       "date": "2024-03-04",
       "title": "Claude 3 family arrives",
-      "summary": "Three models including a long-context version; Anthropic said the top one beat GPT-4 on some tests.",
+      "summary": "Anthropic releases three Claude 3 models, including a long-context option it says beats GPT-4 on several tests.",
       "players": [
         "anthropic",
         "amazon"
@@ -544,7 +544,7 @@
       "id": "2019-07-22-microsoft-puts-1bn-into-openai",
       "date": "2019-07-22",
       "title": "Microsoft puts $1bn into OpenAI",
-      "summary": "First big-tech bet on the lab; Azure becomes its home.",
+      "summary": "Microsoft makes its first big-tech bet on the lab, and Azure becomes OpenAI's exclusive cloud.",
       "players": [
         "microsoft"
       ],
@@ -568,7 +568,7 @@
       "id": "2020-09-13-nvidia-agrees-40bn-deal-for-arm",
       "date": "2020-09-13",
       "title": "Nvidia agrees $40bn deal for Arm",
-      "summary": "Would have been the biggest chip deal ever; regulators later blocked it.",
+      "summary": "It would have been the biggest chip deal ever, though regulators later blocked it.",
       "players": [
         "nvidia",
         "g-chips",
@@ -582,7 +582,7 @@
       "id": "2021-08-18-nvidia-s-record-quarter-on-ai-demand",
       "date": "2021-08-18",
       "title": "Nvidia's record quarter on AI demand",
-      "summary": "Revenue of $6.51bn, up 68% on a year earlier; data-centre revenue $2.37bn, up 35%.",
+      "summary": "Quarterly revenue hits $6.51bn, up 68% on a year earlier, with data-centre sales up 35% to $2.37bn.",
       "players": [
         "nvidia"
       ],
@@ -594,7 +594,7 @@
       "id": "2022-02-07-nvidia-and-softbank-drop-the-arm-deal",
       "date": "2022-02-07",
       "title": "Nvidia and SoftBank drop the Arm deal",
-      "summary": "Terminated over regulatory objections; Arm to pursue a public listing instead.",
+      "summary": "The $40bn deal ends over regulatory objections, and Arm turns to a public listing instead.",
       "players": [
         "nvidia",
         "softbank",
@@ -622,7 +622,7 @@
       "id": "2023-01-23-microsoft-extends-the-openai-deal",
       "date": "2023-01-23",
       "title": "Microsoft extends the OpenAI deal",
-      "summary": "A multiyear, multibillion-dollar investment; Azure stays OpenAI's exclusive cloud.",
+      "summary": "Microsoft commits to a multiyear, multibillion-dollar investment, keeping Azure as OpenAI's exclusive cloud.",
       "players": [
         "microsoft"
       ],
@@ -673,7 +673,7 @@
       "id": "2023-09-14-arm-s-shares-begin-trading-after-51-ipo",
       "date": "2023-09-14",
       "title": "Arm's shares begin trading after $51 IPO",
-      "summary": "Priced at $51.00 per ADS in its IPO (the first sale of shares to the public); trading began on Nasdaq (a US stock market) under \"ARM\".",
+      "summary": "Priced at $51.00 per share in its IPO, first public stock sale, Arm starts trading on Nasdaq as ARM.",
       "players": [
         "g-chips",
         "softbank"
@@ -713,7 +713,7 @@
       "id": "2023-11-17-openai-board-fires-sam-altman",
       "date": "2023-11-17",
       "title": "OpenAI board fires Sam Altman",
-      "summary": "Board removes the CEO; staff threaten to leave; Microsoft offers to hire them.",
+      "summary": "The board removes OpenAI's CEO, staff threaten to quit, and Microsoft offers to hire them.",
       "players": [
         "openai",
         "microsoft"
@@ -726,7 +726,7 @@
       "id": "2023-11-21-altman-returns-new-board-seated",
       "date": "2023-11-21",
       "title": "Altman returns, new board seated",
-      "summary": "Deal ends the crisis; Microsoft gets a non-voting board seat.",
+      "summary": "An agreement ends the crisis as Altman returns and Microsoft takes a non-voting board seat.",
       "players": [
         "openai",
         "microsoft"
@@ -816,7 +816,7 @@
       "id": "2025-01-27-deepseek-rout-nvidia-loses-600bn",
       "date": "2025-01-27",
       "title": "DeepSeek rout: Nvidia loses $600bn",
-      "summary": "Nvidia fell 17% in a day; the Guardian put the value lost at $600bn.",
+      "summary": "Nvidia falls 17% in a day, wiping out roughly $600bn in market value according to the Guardian.",
       "players": [
         "nvidia"
       ],
@@ -841,7 +841,7 @@
       "id": "2025-03-27-coreweave-ipo-prices-at-40",
       "date": "2025-03-27",
       "title": "CoreWeave IPO prices at $40",
-      "summary": "37.5m shares, $1.5bn raised, Nasdaq ticker \"CRWV\"; trading began 28 March.",
+      "summary": "CoreWeave sells 37.5m shares to raise $1.5bn, with Nasdaq trading under CRWV starting 28 March.",
       "players": [
         "coreweave",
         "nvidia"
@@ -905,7 +905,7 @@
       "id": "2025-07-16-slok-more-overvalued-than-1990s",
       "date": "2025-07-16",
       "title": "Apollo's Slok: AI more overvalued than in the 1990s",
-      "summary": "Apollo's chief economist wrote that the top 10 S&P 500 companies (an index of 500 large US firms) are more overvalued now than they were in the 1990s IT bubble.",
+      "summary": "Apollo's chief economist warns the top 10 S&P 500 firms, an index of 500 big US stocks, sit higher than in the 1990s bubble.",
       "players": [],
       "kind": "money",
       "key_date": false,
@@ -971,7 +971,7 @@
       "id": "2025-09-22-nvidia-to-invest-up-to-100bn-in-openai",
       "date": "2025-09-22",
       "title": "Nvidia to invest up to $100bn in OpenAI",
-      "summary": "Letter of intent for at least 10GW of Nvidia systems; money released as capacity is deployed.",
+      "summary": "Nvidia signs a letter of intent for at least 10GW of systems, releasing funds as capacity comes online.",
       "players": [
         "nvidia",
         "openai"
@@ -1091,7 +1091,7 @@
       "id": "2026-02-02-spacex-absorbs-xai-in-all-stock-deal",
       "date": "2026-02-02",
       "title": "SpaceX absorbs xAI in all-stock deal",
-      "summary": "Combined entity implied near $1.25tn; the lab becomes part of Musk's rocket company.",
+      "summary": "The combined firm sits near $1.25tn as Elon Musk's rocket company folds in xAI.",
       "players": [
         "xai"
       ],
@@ -1129,7 +1129,7 @@
       "id": "2026-06-01-anthropic-files-confidentially-for-ipo",
       "date": "2026-06-01",
       "title": "Anthropic files confidentially for IPO",
-      "summary": "First frontier lab to start a listing process; reported $965bn valuation after a $65bn round.",
+      "summary": "Anthropic becomes the first frontier lab to start listing, at a reported $965bn valuation after a $65bn round.",
       "players": [
         "anthropic",
         "amazon",
@@ -1143,7 +1143,7 @@
       "id": "2026-06-16-openai-2025-accounts-leak",
       "date": "2026-06-16",
       "title": "OpenAI 2025 accounts leak",
-      "summary": "$13.07bn revenue against a $20.9bn operating loss; spending outran sales.",
+      "summary": "Leaked accounts show $13.07bn in revenue against a $20.9bn operating loss as spending outran sales.",
       "players": [
         "openai",
         "microsoft"
@@ -1156,7 +1156,7 @@
       "id": "2026-07-16-s-p-cuts-oracle-to-bbb",
       "date": "2026-07-09",
       "title": "S&P cuts Oracle to BBB-",
-      "summary": "Downgrade cites AI spending and concentration on OpenAI; one notch above junk.",
+      "summary": "The downgrade leaves Oracle one notch above junk, citing heavy AI spending and reliance on OpenAI.",
       "players": [
         "oracle",
         "openai"
@@ -1171,7 +1171,7 @@
       "id": "2026-07-20-oracle-credit-insurance-at-18-year-high",
       "date": "2026-07-20",
       "title": "Oracle credit insurance at 18-year high",
-      "summary": "Cost of insuring Oracle debt against default hits a multi-year record; bonds sell off.",
+      "summary": "The cost of insuring Oracle debt against default hits an 18-year high as its bonds sell off.",
       "players": [
         "oracle"
       ],
@@ -1196,7 +1196,7 @@
       "id": "2026-07-29-asian-chip-shares-plunge-again",
       "date": "2026-07-29",
       "title": "Asian chip shares plunge again",
-      "summary": "Second day of AI selling in Asia; FTSE 100 nevertheless sets a record.",
+      "summary": "AI chip shares fall for a second day across Asia even as London's FTSE 100 hits a record.",
       "players": [
         "nvidia",
         "tsmc",
@@ -1210,7 +1210,7 @@
       "id": "2026-09-23-oracle-force-majeure-on-jupiter-campus",
       "date": "2026-09-23",
       "title": "Oracle force majeure on Jupiter campus",
-      "summary": "Notice on the $165bn OpenAI data-centre project; stock falls about 4%; project loan trades near 90 cents.",
+      "summary": "Oracle invokes force majeure on the $165bn OpenAI campus. Its stock falls 4% and the project loan trades near 90 cents.",
       "players": [
         "oracle",
         "openai"
@@ -1255,7 +1255,7 @@
       "id": "2026-10-26-anthropic-files-public-s-1",
       "date": "2026-10-26",
       "title": "Anthropic files public S-1",
-      "summary": "Prospectus names Nasdaq, ticker \"ANT\"; first frontier lab to open its books.",
+      "summary": "Anthropic's public filing names Nasdaq ticker ANT, making it the first frontier lab to open its books.",
       "players": [
         "anthropic",
         "amazon",
@@ -1269,7 +1269,7 @@
       "id": "2026-10-28-alphabet-falls-on-weaker-profits",
       "date": "2026-10-28",
       "title": "Alphabet falls on weaker profits",
-      "summary": "Q3 profit below expectations; more than $500bn of value wiped in a week.",
+      "summary": "Q3 profit misses forecasts, wiping more than $500bn from Alphabet's value in a week.",
       "players": [
         "alphabet"
       ],
@@ -1296,7 +1296,7 @@
       "id": "2026-10-31-openai-cuts-round-to-20bn-at-1-25tn",
       "date": "2026-10-31",
       "title": "OpenAI cuts round to $20bn at $1.25tn",
-      "summary": "Reduced the target by $10bn; still seeking a $1.25tn post-money valuation.",
+      "summary": "OpenAI trims its funding target by $10bn while still seeking a $1.25tn valuation.",
       "players": [
         "openai"
       ],
@@ -1308,7 +1308,7 @@
       "id": "2026-11-05-2-5tn-wiped-as-ai-stocks-rout",
       "date": "2026-11-05",
       "title": "$2.5tn+ wiped as AI stocks rout",
-      "summary": "Nasdaq -5.5%, S&P 500 -4.4%, Dow down over 1,800 points; Democrats' midterm sweep blamed.",
+      "summary": "Nasdaq drops 5.5%, S&P 500 falls 4.4%, and the Dow loses over 1,800 points after the US midterms.",
       "players": [
         "nvidia",
         "amd",
@@ -1350,8 +1350,8 @@
     {
       "id": "2026-11-12-jensen-huang-resigns-kress-interim-ceo",
       "date": "2026-11-12",
-      "title": "Jensen Huang resigns; Kress interim CEO",
-      "summary": "Nvidia's founder leaves immediately; CFO Colette Kress takes over; Harvey Jones becomes first board chair.",
+      "title": "Jensen Huang resigns, Kress named interim CEO",
+      "summary": "Nvidia's founder steps down immediately. CFO Colette Kress becomes interim CEO and Harvey Jones takes the chair.",
       "players": [
         "nvidia"
       ],

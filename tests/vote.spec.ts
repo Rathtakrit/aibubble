@@ -12,7 +12,7 @@ const card = (page: Page) => page.locator('[data-block="vote"]:visible');
 const voteHeader = (page: Page) => page.locator('.header-vote:visible');
 const back = (page: Page) => page.getByRole('button', { name: /^← Back( to the story)?$/ });
 const button = (page: Page, name: string) => card(page).getByRole('button', { name, exact: true });
-const storyEntry = (page: Page) => page.getByRole('button', { name: 'Your guess: will it pop? →', exact: true });
+const storyEntry = (page: Page) => page.getByRole('button', { name: 'Will it pop? Guess →', exact: true });
 const itemEntry = (page: Page) => page.getByRole('button', { name: 'Guess →', exact: true });
 const latest = <T extends { date: string; kind: string; id: string }>(items: T[]) =>
   inDateOrder(items.filter(item => item.kind === 'money')).at(-1)!;
@@ -35,7 +35,7 @@ async function openFromStory(page: Page) {
   await expect(card(page).getByRole('heading', { name: 'When will the AI bubble pop?' })).toBeVisible();
 }
 
-test('story vote is lazy, persists across reload, and can be changed', async ({ page }, { project }) => {
+test('story vote is lazy, persists across reload, and can be changed', async ({ page }) => {
   const requests = await mockVotes(page);
   await page.goto('/');
   await expect(page.locator('[data-block="story"]:visible')).toBeVisible();
@@ -49,43 +49,46 @@ test('story vote is lazy, persists across reload, and can be changed', async ({ 
   const cast = button(page, 'Cast my guess');
   await expect(cast).toBeDisabled();
 
-  const shot = async (state: string) => {
+  const checkFit = async () => {
     await expect(page.locator('[data-bubble]:visible')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready.then(() => null));
     const overflow = await card(page).evaluate(el => Math.max(
       el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - innerWidth,
     ));
     expect(overflow).toBeLessThanOrEqual(0);
-    await page.screenshot({ path: `.worker/shots/vote-${project.name}-${state}.png` });
   };
-  await shot('asking');
-  await button(page, 'It will pop in…').click();
-  const year = card(page).getByRole('group', { name: 'Year' }).getByRole('button', { name: '2028' });
-  const month = card(page).getByRole('group', { name: 'Month' }).getByRole('button', { name: 'Aug' });
+  await checkFit();
+  await button(page, 'It will pop in...').click();
+  const yearsGroup = card(page).getByRole('group', { name: 'Year' });
+  await expect(yearsGroup.getByRole('button')).toHaveText(['2027', '2028', '2029', '2030', '2031']);
+  const quartersGroup = card(page).getByRole('group', { name: 'Quarter' });
+  await expect(quartersGroup.getByRole('button')).toHaveText(['Q1', 'Q2', 'Q3', 'Q4']);
+  const year = yearsGroup.getByRole('button', { name: '2028' });
+  const quarter = quartersGroup.getByRole('button', { name: 'Q3' });
   await year.click();
   await expect(cast).toBeDisabled();
-  await month.click();
+  await quarter.click();
   await expect(cast).toBeEnabled();
   await cast.scrollIntoViewIfNeeded();
-  await shot('picker');
+  await checkFit();
   const post = page.waitForRequest('**/api/vote');
   await cast.click();
   const body = (await post).postDataJSON();
-  expect(body).toEqual({ choice: 'when', month: '2028-08', voter: expect.stringMatching(voterPattern) });
-  await expect(card(page)).toContainText('Your guess: Aug 2028');
+  expect(body).toEqual({ choice: 'when', month: '2028-09', voter: expect.stringMatching(voterPattern) });
+  await expect(card(page)).toContainText('Your guess: Q3 2028');
   await expect(card(page).getByRole('img', { name: /Middle guess.*16% already popped/ })).toBeVisible();
   await expect(card(page)).toContainText('102 people have guessed.');
   await expect(card(page)).not.toContainText('Every dot');
   expect(requests).toEqual(['GET /api/votes', 'POST /api/vote']);
-  await shot('results');
+  await checkFit();
   await back(page).click();
   await expect(storyEntry(page)).toBeVisible();
   await page.reload();
   await storyEntry(page).click();
-  await expect(card(page)).toContainText('Your guess: Aug 2028');
+  await expect(card(page)).toContainText('Your guess: Q3 2028');
   await expect(cast).toBeHidden();
   await button(page, 'Change').click();
-  for (const pick of [button(page, 'It will pop in…'), year, month]) await expect(pick).toHaveAttribute('aria-pressed', 'true');
+  for (const pick of [button(page, 'It will pop in...'), year, quarter]) await expect(pick).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'It already popped').click();
   const changed = page.waitForRequest('**/api/vote');
   await cast.click();
@@ -102,7 +105,7 @@ test('POST errors leave the form and selection in place', async ({ page }) => {
   const cast = button(page, 'Cast my guess');
   await choice.click();
   await cast.click();
-  await expect(card(page).getByRole('alert')).toHaveText('Couldn’t save your guess. Try again.');
+  await expect(card(page).getByRole('alert')).toHaveText("Couldn't save your guess. Try again.");
   await expect(cast).toBeEnabled();
   await expect(choice).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => localStorage.getItem('aibubble-pop-guess'))).toBeNull();
@@ -120,10 +123,10 @@ test('saved guesses open on results even when totals are loading or unavailable'
     await route.fulfill({ status: 500 });
   });
   await openFromStory(page);
-  await expect(card(page)).toContainText('Your guess: It won’t pop');
-  await expect(card(page).getByRole('status')).toHaveText('Loading guesses…');
+  await expect(card(page)).toContainText("Your guess: It won't pop");
+  await expect(card(page).getByRole('status')).toHaveText('Loading guesses...');
   release();
-  await expect(card(page).getByRole('status')).toHaveText('Guesses can’t load right now.');
+  await expect(card(page).getByRole('status')).toHaveText("Guesses can't load right now.");
   await expect(card(page).getByRole('img')).toBeHidden();
 });
 
@@ -132,7 +135,7 @@ test('only the newest item has an entry, and Back returns to it', async ({ page 
   const newest = latest(aiNews.items);
   await page.goto(`/?news=${newest.id}`);
   const item = page.locator('[data-block="item"]:visible');
-  await expect(item.getByText('That’s today. Will it pop?')).toBeVisible();
+  await expect(item.getByText("That's today. Will it pop?")).toBeVisible();
   const url = page.url();
   const headline = await item.getByRole('heading').textContent();
   expect(requests).toEqual([]);
@@ -164,11 +167,6 @@ test('the header offers Vote on every page and the AI vote takes over the page',
     const size = (await voteHeader(page).boundingBox())!;
     expect(size.width).toBeGreaterThanOrEqual(44);
     expect(size.height).toBeGreaterThanOrEqual(44);
-    if (path === '/' || (path === '/compare/' && project.name === 'phone')) {
-      if (path === '/') await expect(page.locator('[data-bubble] .bubble:visible').first()).toBeVisible();
-      await page.evaluate(() => document.fonts.ready.then(() => null));
-      await page.screenshot({ path: `.worker/shots/vote-header-${path === '/' ? project.name : 'compare-phone'}.png` });
-    }
     if (path !== '/') await expect(voteHeader(page)).toHaveAttribute('href', '/?vote');
     else {
       await voteHeader(page).click();
@@ -181,7 +179,6 @@ test('the header offers Vote on every page and the AI vote takes over the page',
         await expect(voteHeader(page)).toHaveCount(0);
         await expect(page.locator('.vote-wordmark')).toBeVisible();
       }
-      await page.screenshot({ path: `.worker/shots/vote-page-${project.name}.png` });
     }
   }
 });
@@ -241,7 +238,7 @@ test('reopening Vote retries loading totals after an earlier failure', async ({ 
     return route.fulfill({ json: totals });
   });
   await openFromStory(page);
-  await expect(card(page).getByRole('status')).toHaveText('Guesses can’t load right now.');
+  await expect(card(page).getByRole('status')).toHaveText("Guesses can't load right now.");
   await back(page).click();
   await expect(card(page)).toBeHidden();
   await storyEntry(page).click();

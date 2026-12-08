@@ -29,7 +29,7 @@ import {
 } from "../lib/timeline.ts";
 import { chapterProblems, chapterSources, orderChapterFiles } from "../lib/story.ts";
 import type { Chapter } from "../lib/story.ts";
-import { voteMonths, voteYears } from "../lib/vote.ts";
+import { voteQuarters, voteYears } from "../lib/vote.ts";
 import HeaderVote from "./HeaderVote.astro";
 import PhonePagePicker from "./PhonePagePicker.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
@@ -43,15 +43,10 @@ useDataset(id);
 const isPast = id !== "ai";
 const voteChoices = [
   { id: "already", label: "It already popped" },
-  { id: "never", label: "It won’t pop" },
-  { id: "when", label: "It will pop in…" },
+  { id: "never", label: "It won't pop" },
+  { id: "when", label: "It will pop in..." },
 ];
-// Each bubble's tab opens its story; explicit Explore addresses still open the day-by-day view.
-const STORY_ENABLED = true;
-// Everything below is taken now, while this set is the active one.
 const bubbleName = { ai: "AI bubble", dotcom: "Dot-com bubble", housing: "Housing bubble" }[id];
-// What the browser tab calls each set, and the line a search result or link preview shows. The
-// past sets' years are their meta.json first and last days.
 const pageName = pages.find((page) => page.id === id)!.label;
 const descriptions = {
   ai: "How the AI money bubble formed, day by day: company values, who paid whom, and the news behind it.",
@@ -64,18 +59,11 @@ const setStatus = status;
 const setKinds = kinds;
 const firstDay = FIRST_DAY;
 
-// Story mode's chapters, read from the set's own folder (docs/story, docs/story/dotcom or
-// docs/story/housing) while the site is built, in file-name order. A day that is not a day, or one
-// before the set's first day, stops the build with the file name; the same checks run in
-// src/lib/story.test.ts. A player or link the set's data does not have yet is skipped on the page
-// and printed as a warning by that test.
-const chapters: Chapter[] = STORY_ENABLED ? orderChapterFiles(chapterSources(id)) : [];
-if (STORY_ENABLED) {
-  const chapterProblemsFound = chapterProblems(chapters, firstDay);
-  if (chapters.length === 0) throw new Error(`Story mode has no chapters for the ${bubbleName}.`);
-  if (chapterProblemsFound.length > 0) {
-    throw new Error(`Story chapters are not ready:\n${chapterProblemsFound.join("\n")}`);
-  }
+const chapters: Chapter[] = orderChapterFiles(chapterSources(id));
+const chapterProblemsFound = chapterProblems(chapters, firstDay);
+if (chapters.length === 0) throw new Error(`Story mode has no chapters for the ${bubbleName}.`);
+if (chapterProblemsFound.length > 0) {
+  throw new Error(`Story chapters are not ready:\n${chapterProblemsFound.join("\n")}`);
 }
 const timelineEnd = timelineEndDay(LAST_DAY, chapters.map((c) => c.date));
 
@@ -126,12 +114,7 @@ const firstEnd = monthName.format(new Date(`${firstDay}T00:00:00Z`));
 const lastEnd = dayLabel(timelineEnd);
 
 const firstChapter = chapters[0];
-// The browser needs the chapter text too, so the page carries it as data rather than asking for
-// the files again.
-const chaptersJson = chapters.length > 0 ? JSON.stringify(chapters).replace(/</g, "\\u003c") : "";
-
-// A sample set says so. Any other set carries no sentence of its own; the Report a problem link
-// below shows on every set either way.
+const chaptersJson = JSON.stringify(chapters).replace(/</g, "\\u003c");
 const statusLine = setStatus === "sample" ? "Sample data, for testing only." : "";
 const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemTitle}`;
 ---
@@ -148,7 +131,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />
   </head>
-  <body data-mode="explore" data-dataset={id} data-story-enabled={STORY_ENABLED}>
+  <body data-mode="explore" data-dataset={id}>
     <div class="layout-desktop">
       <header class="site-header">
         <a class="wordmark" href="/">Bubble</a>
@@ -164,11 +147,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
       <main class="explore-main">
         <div class="story-column">
           <p class="kicker boom-kicker explore-only">{bubbleName}</p>
-          {
-            STORY_ENABLED && (
-              <p class="kicker boom-kicker story-only" data-bind="story-kicker">Chapter 1</p>
-            )
-          }
+          <p class="kicker boom-kicker story-only" data-bind="story-kicker">Chapter 1</p>
           <div data-block="item">
             <h1 class="big-heading" data-bind="title">{current.title}</h1>
             <span class:list={["pill", `pill-${pillColour}`]} data-bind="pill"
@@ -187,7 +166,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             >
             {id === "ai" && (
               <div class="vote-entry" data-vote-latest hidden>
-                <span>That’s today. Will it pop?</span>
+                <span>That's today. Will it pop?</span>
                 <button type="button" class="button" data-action="vote-open">Guess →</button>
               </div>
             )}
@@ -215,66 +194,58 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             >
           </div>
 
-          {
-            STORY_ENABLED && (
-              <div data-block="story" hidden>
-                <h1 class="big-heading" data-bind="story-title" tabindex="-1">
-                  {firstChapter.title}
-                </h1>
-                <div class="summary chapter-text" data-bind="story-text">
-                  {firstChapter.paragraphs.map((paragraph) => (
-                    <p>{paragraph}</p>
-                  ))}
-                </div>
-                <p class="story-sources" data-story-sources hidden></p>
-                <div class="button-row">
-                  <button type="button" class="button" data-action="chapter-earlier">
-                    ← Earlier
-                  </button>
-                  <button type="button" class="button button-primary" data-action="chapter-next" data-story-next>
-                    Next chapter →
-                  </button>
-                </div>
-                <div class="story-links">
-                  <button type="button" class="read-story" data-action="story-open" aria-expanded="false">
-                    All chapters
-                  </button>
-                </div>
-              </div>
-            )
-          }
+          <div data-block="story" hidden>
+            <h1 class="big-heading" data-bind="story-title" tabindex="-1">
+              {firstChapter.title}
+            </h1>
+            <div class="summary chapter-text" data-bind="story-text">
+              {firstChapter.paragraphs.map((paragraph) => (
+                <p>{paragraph}</p>
+              ))}
+            </div>
+            <p class="story-sources" data-story-sources hidden></p>
+            <div class="button-row">
+              <button type="button" class="button" data-action="chapter-earlier">
+                ← Earlier
+              </button>
+              <button type="button" class="button button-primary" data-action="chapter-next" data-story-next>
+                Next chapter →
+              </button>
+            </div>
+            <div class="story-links">
+              <button type="button" class="read-story" data-action="story-open" aria-expanded="false">
+                All chapters
+              </button>
+            </div>
+          </div>
 
-          {
-            STORY_ENABLED && (
-              <div data-block="story-list" hidden>
-                <div class="chapter-list">
-                  <div class="chapter-list-head">
-                    <h2 class="chapter-list-title">The story</h2>
-                    <button
-                      type="button"
-                      class="chapter-list-close"
-                      data-action="story-close"
-                      aria-label="Close the story"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <ol class="chapter-list-items">
-                    {chapters.map((chapter) => (
-                      <li>
-                        <button type="button" class="chapter-row" data-chapter={chapter.number}>
-                          <span class="chapter-row-kicker">
-                            Chapter {chapter.number} · {dayLabel(chapter.date)}
-                          </span>
-                          <span class="chapter-row-title">{chapter.title}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
+          <div data-block="story-list" hidden>
+            <div class="chapter-list">
+              <div class="chapter-list-head">
+                <h2 class="chapter-list-title">The story</h2>
+                <button
+                  type="button"
+                  class="chapter-list-close"
+                  data-action="story-close"
+                  aria-label="Close the story"
+                >
+                  ×
+                </button>
               </div>
-            )
-          }
+              <ol class="chapter-list-items">
+                {chapters.map((chapter) => (
+                  <li>
+                    <button type="button" class="chapter-row" data-chapter={chapter.number}>
+                      <span class="chapter-row-kicker">
+                        Chapter {chapter.number} · {dayLabel(chapter.date)}
+                      </span>
+                      <span class="chapter-row-title">{chapter.title}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
 
           <div class="button-row explore-only">
             <button type="button" class="button" data-action="earlier">← Earlier</button>
@@ -393,35 +364,34 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             ))
           }
           {
-            STORY_ENABLED &&
-              chapters.map((chapter) => {
-                const left = scale.percentOf(chapter.date);
-                return (
-                  <>
-                    <button
-                      type="button"
-                      class="timeline-dot story-dot"
-                      data-chapter={chapter.number}
-                      data-timeline-date={chapter.date}
-                      style={`left: ${left}%`}
-                      title={chapter.title}
-                      aria-label={`Chapter ${chapter.number} of ${chapters.length}: ${dayLabel(chapter.date)}, ${chapter.title}`}
-                    >
-                      <span class="dot" />
-                    </button>
-                    <span
-                      class="timeline-label"
-                      data-story-label
-                      data-timeline-date={chapter.date}
-                      style={`left: ${left}%`}
-                      hidden
-                      aria-hidden="true"
-                    >
-                      {chapter.title}
-                    </span>
-                  </>
-                );
-              })
+            chapters.map((chapter) => {
+              const left = scale.percentOf(chapter.date);
+              return (
+                <>
+                  <button
+                    type="button"
+                    class="timeline-dot story-dot"
+                    data-chapter={chapter.number}
+                    data-timeline-date={chapter.date}
+                    style={`left: ${left}%`}
+                    title={chapter.title}
+                    aria-label={`Chapter ${chapter.number} of ${chapters.length}: ${dayLabel(chapter.date)}, ${chapter.title}`}
+                  >
+                    <span class="dot" />
+                  </button>
+                  <span
+                    class="timeline-label"
+                    data-story-label
+                    data-timeline-date={chapter.date}
+                    style={`left: ${left}%`}
+                    hidden
+                    aria-hidden="true"
+                  >
+                    {chapter.title}
+                  </span>
+                </>
+              );
+            })
           }
           {
             burst && (
@@ -449,16 +419,12 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             <span data-timeline-summary></span>
           </div>
           <div class="timeline-controls">
-            {STORY_ENABLED && (
-              <>
-                <button type="button" data-action="story-explore" aria-label="Explore day by day" title="Explore day by day">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m16 8-2 6-6 2 2-6z"></path></svg>
-                </button>
-                <button type="button" data-action="timeline-story" aria-label="Back to the story" title="Back to the story">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 6v14m0-14c-3-2-6-2-10-2v14c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2z"></path></svg>
-                </button>
-              </>
-            )}
+            <button type="button" data-action="story-explore" aria-label="Explore day by day" title="Explore day by day">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m16 8-2 6-6 2 2-6z"></path></svg>
+            </button>
+            <button type="button" data-action="timeline-story" aria-label="Back to the story" title="Back to the story">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 6v14m0-14c-3-2-6-2-10-2v14c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2z"></path></svg>
+            </button>
             <button type="button" data-action="timeline-start" aria-label="First day" title="First day">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"></path></svg>
             </button>
@@ -477,7 +443,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
       </section>
     </div>
 
-    <div class="layout-phone" style={`--money-kind-count: ${legend.length}`}>
+    <div class="layout-phone">
       <div class="map-bubble">
         <svg class="bubble-svg" data-bubble="phone" viewBox="0 0 100 100" role="img"></svg>
         <div class="legend phone-legend" aria-label="Money flow">
@@ -536,7 +502,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
           >
           {id === "ai" && (
             <div class="vote-entry" data-vote-latest hidden>
-              <span>That’s today. Will it pop?</span>
+              <span>That's today. Will it pop?</span>
               <button type="button" class="button" data-action="vote-open">Guess →</button>
             </div>
           )}
@@ -564,65 +530,57 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
           <p class="status">{statusLine && `${statusLine} `}<a href="https://github.com/Rathtakrit/aibubble/issues/new/choose">Report a problem</a></p>
         </div>
 
-        {
-          STORY_ENABLED && (
-            <div data-block="story" hidden>
-              <p class="sheet-kicker boom-kicker" data-bind="story-kicker">Chapter 1</p>
-              <h1 class="sheet-title" data-bind="story-title" tabindex="-1">
-                {firstChapter.title}
-              </h1>
-              <div class="summary chapter-text" data-bind="story-text">
-                {firstChapter.paragraphs.map((paragraph) => (
-                  <p>{paragraph}</p>
-                ))}
-              </div>
-              <p class="story-sources" data-story-sources hidden></p>
-              {id === "ai" && (
-                <button type="button" class="button button-primary vote-story-phone" data-action="vote-open" data-vote-story-phone hidden>
-                  Your guess: will it pop? →
-                </button>
-              )}
-              <div class="story-links">
-                <button type="button" class="read-story" data-action="story-open" aria-expanded="false">
-                  All chapters
-                </button>
-              </div>
-              <p class="status">{statusLine && `${statusLine} `}<a href="https://github.com/Rathtakrit/aibubble/issues/new/choose">Report a problem</a></p>
-            </div>
-          )
-        }
+        <div data-block="story" hidden>
+          <p class="sheet-kicker boom-kicker" data-bind="story-kicker">Chapter 1</p>
+          <h1 class="sheet-title" data-bind="story-title" tabindex="-1">
+            {firstChapter.title}
+          </h1>
+          <div class="summary chapter-text" data-bind="story-text">
+            {firstChapter.paragraphs.map((paragraph) => (
+              <p>{paragraph}</p>
+            ))}
+          </div>
+          <p class="story-sources" data-story-sources hidden></p>
+          {id === "ai" && (
+            <button type="button" class="button button-primary vote-story-phone" data-action="vote-open" data-vote-story-phone hidden>
+              Will it pop? Guess →
+            </button>
+          )}
+          <div class="story-links">
+            <button type="button" class="read-story" data-action="story-open" aria-expanded="false">
+              All chapters
+            </button>
+            <p class="status">{statusLine && `${statusLine} `}<a href="https://github.com/Rathtakrit/aibubble/issues/new/choose">Report a problem</a></p>
+          </div>
+        </div>
 
-        {
-          STORY_ENABLED && (
-            <div data-block="story-list" hidden>
-              <div class="chapter-list chapter-list-sheet">
-                <div class="chapter-list-head">
-                  <h2 class="chapter-list-title">The story</h2>
-                  <button
-                    type="button"
-                    class="chapter-list-close"
-                    data-action="story-close"
-                    aria-label="Close the story"
-                  >
-                    ×
-                  </button>
-                </div>
-                <ol class="chapter-list-items">
-                  {chapters.map((chapter) => (
-                    <li>
-                      <button type="button" class="chapter-row" data-chapter={chapter.number}>
-                        <span class="chapter-row-kicker">
-                          Chapter {chapter.number} · {dayLabel(chapter.date)}
-                        </span>
-                        <span class="chapter-row-title">{chapter.title}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </div>
+        <div data-block="story-list" hidden>
+          <div class="chapter-list chapter-list-sheet">
+            <div class="chapter-list-head">
+              <h2 class="chapter-list-title">The story</h2>
+              <button
+                type="button"
+                class="chapter-list-close"
+                data-action="story-close"
+                aria-label="Close the story"
+              >
+                ×
+              </button>
             </div>
-          )
-        }
+            <ol class="chapter-list-items">
+              {chapters.map((chapter) => (
+                <li>
+                  <button type="button" class="chapter-row" data-chapter={chapter.number}>
+                    <span class="chapter-row-kicker">
+                      Chapter {chapter.number} · {dayLabel(chapter.date)}
+                    </span>
+                    <span class="chapter-row-title">{chapter.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
       </section>
     </div>
 
@@ -637,7 +595,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
             <p class="vote-kicker">Your guess</p>
             <h2 tabindex="-1" data-vote-title>When will the AI bubble pop?</h2>
             <div class="vote-stack" data-vote-form>
-              <p class="vote-note">Pick one. One guess per visitor; you can change it later.</p>
+              <p class="vote-note">Pick one. You get one guess and can change it anytime.</p>
               <div class="vote-choices">
                 {voteChoices.map(choice => (
                   <button type="button" data-action="vote-pick" data-vote-choice={choice.id} aria-pressed="false">
@@ -652,10 +610,10 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
                     <button type="button" data-action="vote-pick" data-vote-year={year} aria-pressed="false">{year}</button>
                   ))}
                 </div>
-                <span>Month</span>
-                <div class="vote-pills vote-months" role="group" aria-label="Month">
-                  {voteMonths.map((month, i) => (
-                    <button type="button" data-action="vote-pick" data-vote-month={String(i + 1).padStart(2, "0")} aria-pressed="false">{month}</button>
+                <span>Quarter</span>
+                <div class="vote-pills vote-quarters" role="group" aria-label="Quarter">
+                  {voteQuarters.map((quarter) => (
+                    <button type="button" data-action="vote-pick" data-vote-month={quarter.id} aria-pressed="false">{quarter.label}</button>
                   ))}
                 </div>
               </div>
@@ -668,7 +626,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
               <div class="vote-tallies" data-vote-tallies>
                 <div><span data-vote-share="already"></span><span>already popped</span></div>
                 <div><span data-vote-share="when"></span><span>will pop later</span></div>
-                <div><span data-vote-share="never"></span><span>won’t pop</span></div>
+                <div><span data-vote-share="never"></span><span>won't pop</span></div>
               </div>
               <p class="vote-personal">Your guess: <strong data-vote-label></strong> · <button type="button" data-action="vote-change">Change</button></p>
             </div>
@@ -678,7 +636,7 @@ const ariaFor = (itemTitle: string, date: string) => `${dayLabel(date)}, ${itemT
       </main>
     )}
 
-    {STORY_ENABLED && <script type="application/json" data-story-chapters set:html={chaptersJson}></script>}
+    <script type="application/json" data-story-chapters set:html={chaptersJson}></script>
     <script>
       import "../scripts/explore.ts";
     </script>
