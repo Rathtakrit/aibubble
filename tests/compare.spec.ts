@@ -184,3 +184,81 @@ test('Compare Growth respects reduced motion without errors', async ({ page }) =
   await expect(page.locator('[data-growth]')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('Inflation toggle adjusts Size, Growth, readout, Sources, and URL state', async ({ page, isMobile }) => {
+  await open(page);
+  const toggle = page.locator('[data-inflation]');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$4.4T');
+  await expect(page.locator('[data-result]')).toHaveText('A is 14% smaller than B');
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$8.8T');
+  await expect(page.locator('[data-result]')).toHaveText('A is 41% smaller than B');
+  expect(page.url()).toContain('i=1');
+
+  await page.locator('[data-size] [data-exposure="1"] .company').first().click();
+  const readout = page.locator('[data-bubble-readout]');
+  await expect(readout).toBeVisible();
+  await expect(readout.locator('[data-readout-meta]')).toContainText('Oct 2026 $');
+  if (isMobile) {
+    await readout.locator('[data-readout-close]').click();
+  } else {
+    await page.keyboard.press('Escape');
+  }
+
+  await page.getByRole('button', { name: 'Growth', exact: true }).click();
+  await expect(page.locator('[data-result]')).toContainText('B grew 79% a year on average');
+
+  await page.getByRole('button', { name: 'Sources', exact: true }).click();
+  const sources = page.locator('[data-dialog="sources"]');
+  await expect(sources).toBeVisible();
+  await expect(sources.locator('[data-currency-note]')).toContainText('Consumer Price Index');
+  const cpiLink = sources.locator('[data-source-panel="0"] a[href="https://fred.stlouisfed.org/series/CPIAUCNS"]');
+  await expect(cpiLink).toContainText('US CPI-U');
+  await sources.getByRole('button', { name: 'Close' }).click();
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$4.4T');
+  expect(page.url()).not.toContain('i=1');
+});
+
+for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [360, 780]]) {
+  test(`Inflation ON fits at ${width}x${height} in Size and Growth`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/compare/?a=ai:lowest&b=dotcom:peak&m=size&i=1');
+    await page.evaluate(() => document.fonts.ready.then(() => null));
+    await expect(page.locator('[data-inflation]')).toHaveAttribute('aria-pressed', 'true');
+
+    for (const measure of ['Size', 'Growth'] as const) {
+      if (measure === 'Growth') {
+        await page.getByRole('button', { name: 'Growth', exact: true }).click();
+      }
+      const targetHeights = await page.locator('.site-header a:visible, main button:visible, .picker summary:visible')
+        .evaluateAll(targets => targets.map(target => target.getBoundingClientRect().height));
+      expect(Math.min(...targetHeights), `${measure} controls keep 44px height`).toBeGreaterThanOrEqual(44);
+
+      const overflow = await page.evaluate(() => ({
+        vertical: document.documentElement.scrollHeight - window.innerHeight,
+        horizontal: document.documentElement.scrollWidth - window.innerWidth,
+      }));
+      expect(overflow, `${measure} overflow at ${width}x${height}`).toEqual({ vertical: 0, horizontal: 0 });
+    }
+  });
+}
+
+test('Inflation URL state boots cleanly and invalid i param falls back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+
+  await page.goto('/compare/?a=ai:latest&b=dotcom:peak&m=size&i=1');
+  await expect(page.locator('[data-inflation]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$8.8T');
+
+  await page.goto('/compare/?i=bogus');
+  await expect(page.locator('[data-inflation]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$4.4T');
+  expect(errors).toEqual([]);
+});
