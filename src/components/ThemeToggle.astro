@@ -1,7 +1,10 @@
 ---
 import "../styles/theme-toggle.css";
 ---
-<button type="button" class="theme-toggle" aria-label="Switch to dark theme" aria-pressed="false" hidden>Dark</button>
+<button type="button" class="theme-toggle" aria-label="Switch to dark theme" title="Switch to dark theme" aria-pressed="false" hidden>
+  <svg class="theme-toggle-moon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z"></path></svg>
+  <svg class="theme-toggle-sun" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"></path></svg>
+</button>
 
 <script>
   const root = document.documentElement;
@@ -14,8 +17,9 @@ import "../styles/theme-toggle.css";
     root.dataset.theme = theme;
     const dark = theme === 'dark';
     for (const button of buttons) {
-      button.textContent = dark ? 'Light' : 'Dark';
-      button.setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+      const label = `Switch to ${dark ? 'light' : 'dark'} theme`;
+      button.setAttribute('aria-label', label);
+      button.title = label;
       button.setAttribute('aria-pressed', String(dark));
     }
   }

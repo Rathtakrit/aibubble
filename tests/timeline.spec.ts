@@ -168,7 +168,7 @@ function readHandleX(node: Element, timing?: { button: Element; delay: number })
     const rect = input.getBoundingClientRect();
     const siblings = [...(input.parentElement?.children ?? [])];
     const marker = siblings.find(el =>
-      /^You are here\b/i.test(el.textContent?.trim() ?? '') && el.checkVisibility());
+      el.hasAttribute('data-timeline-current') && el.checkVisibility());
     if (marker) {
       const mark = marker.getBoundingClientRect();
       return mark.x + mark.width / 2;
@@ -668,8 +668,8 @@ for (const [width, height] of [[390, 844], [360, 780]]) {
     await expect(currentCard(page)).toBeInViewport({ ratio: 1 });
     const controls = timeline(page).locator('.timeline-controls');
     await expect(controls).toBeInViewport({ ratio: 1 });
-    await expect(controls.getByRole('button')).toHaveCount(5);
-    for (const name of ['Back to the story', 'First day', 'Whole timeline', 'Earlier', 'Later']) {
+    await expect(controls.getByRole('button')).toHaveCount(6);
+    for (const name of ['Back to the story', 'First day', 'Whole timeline', 'Switch to dark theme', 'Earlier', 'Later']) {
       await expect(controls.getByRole('button', { name, exact: true })).toBeEnabled();
     }
     await zoom(page).tap();
@@ -780,7 +780,7 @@ test('Phone only: bottom sheet and control tap targets', async ({ page, isMobile
   await expect(step(page, 'Earlier', true)).toBeDisabled();
   for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, height: 780 }]) {
     await page.setViewportSize({ width, height });
-    await expect(buttons).toHaveCount(5);
+    await expect(buttons).toHaveCount(6);
     const row = await box(controls, 'Phone control row');
     expect(row.x).toBeGreaterThanOrEqual(0);
     expect(row.x + row.width).toBeLessThanOrEqual(width);
