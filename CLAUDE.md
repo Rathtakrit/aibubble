@@ -1,20 +1,8 @@
 @AGENTS.md
 
-## For Claude
-- Claude plans and reviews; OpenCode writes the code, asking the model gateway for a role (`lite/<role>`, see the
-  work-routing skill). See `~/.claude/CLAUDE.md`.
-- Everything in the repo is public, so briefs, PRs and commits hold nothing private.
-- The design canvas is https://claude.ai/artifact/BAskMwaD6PktmpZSjhfi4h. After changing a board the site uses, copy
-  that file into `design/` in the same pull request; only the files the brief lists live there.
-- Commits use GitHub's private email (the repo's local git config), never the owner's real one.
+## Repo notes
 
-## Who does what
-| Work | Who | Model |
-|---|---|---|
-| Story chapters | OpenCode workers write them from the research files; Claude reviews; the user verifies in the PR | `easy` |
-| Chapter fact sheets; research on data sources | OpenCode worker; Claude checks before the user sees it. A Claude helper only for one page a worker can't open | Role by task |
-| Site code, data scripts, workflows | Supervised OpenCode, one step per PR | Role by task |
-| Small issues that need no workflow, secret or login change | Night shift (`night` label), reviewed with night-pr-reviewer | `easy` |
-| Steps that look at images | Supervised OpenCode | `vision` |
-| Approving news items, merges, company list, Cloudflare, Tailscale and repo secrets | The user | None |
-
+- This repository is public. Keep pull requests, commit messages, and code comments free of private paths, tokens, or personal details.
+- Commits must use GitHub's private noreply email configured in local git config, never a personal email.
+- The design canvas lives at `https://claude.ai/artifact/BAskMwaD6PktmpZSjhfi4h`. After changing a board the site uses, copy the updated HTML into `design/` in the same pull request.
+- Cloudflare Workers preview deployments share the live `will-it-pop` D1 database (see `wrangler.jsonc`). Delete any test votes after checking a preview URL.

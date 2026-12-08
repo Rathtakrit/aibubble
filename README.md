@@ -1,60 +1,49 @@
 # The Bubble
 
-**Everyone kept talking about the AI bubble, but has anyone actually seen it?**
+Everyone talks about the AI bubble. This site lets you see it.
 
-The Bubble draws three economic bubbles — AI, dot-com and housing — as company bubbles sized by value, with money arrows between the companies and a timeline to move through the days.
+The Bubble maps the AI, dot-com, and housing bubbles as company circles sized by market value, with money arrows showing who paid whom along a timeline. Every value, deal, and news item links to its source.
 
-**See it live:** https://bubble.rathtakrit.com
+Live site at [bubble.rathtakrit.com](https://bubble.rathtakrit.com).
 
-![Chapter 6, The circle: OpenAI, Nvidia, Oracle and AMD with money lines between them, above the timeline](docs/screenshots/story.png)
+![Chapter 6, The circle, showing OpenAI, Nvidia, Oracle and AMD with money lines between them above the timeline](docs/screenshots/story.png)
 
 ## What you can do
 
-**Story.** Each bubble page opens in Story mode at chapter 1: AI in 11 chapters, dot-com in 9 and housing in 9. Read with **← Earlier** and **Next chapter →**, or open **All chapters**. On the last chapter, **Next chapter →** becomes **Explore any day**.
+- **Story.** Guided chapters walk through AI (11 chapters), dot-com (9), and housing (9). Open **All chapters** to jump around, or keep going past the last chapter into Explore mode.
+- **Explore.** Move along the timeline day by day to watch bubbles resize, trace color-coded money arrows (investment, cloud, chip, takeover, loan, and rescue deals), and read sourced news cards.
+- **Compare.** Put any two bubbles or company subsets side by side at Start, Lowest, Peak, or Latest. Measure by Size, Change %, or Growth, with an optional US CPI-U inflation adjustment toggle.
+- **Will it pop?** Pick when you think the AI bubble pops (`Q1 2027` to `Q4 2031`, or `Never`) and view the live reader vote chart.
 
-**Explore.** The compass button **Explore day by day** switches to the day-by-day view on the chapter's day. Drag the timeline, tap a dot, or use **← Earlier** / **Later →**. The bubbles resize and the news card explains what happened. The book button **Back to the story** returns.
+## Tech stack
 
-**Follow the money.** Arrows show who paid whom, with a source for each deal. Click or tap a company to see its value on that day, its money lines and its news.
+- **Framework.** Astro 7 static site generation with strict TypeScript.
+- **Languages.** TypeScript, CSS, Astro components, SQL (D1 database schema), Markdown (story chapters), and JSON (bubble and CPI datasets).
+- **Visualization.** `d3-force` physics inside a Web Worker with IndexedDB layout caching, rendered with inline SVG.
+- **Backend and hosting.** Cloudflare Workers serving static assets from `dist/` and `/api/*` vote endpoints backed by Cloudflare D1 (`will-it-pop`).
+- **Testing.** Node's built-in test runner (`node --test`), `scripts/check-data.mjs` schema and link validation, `astro check`, and Playwright end-to-end tests at desktop and phone widths.
 
-| Bubble | Money lines |
+## Project layout
+
+| Folder | Purpose |
 |---|---|
-| AI | Investment (blue), Cloud deal (orange), Chip deal (teal) |
-| Dot-com | Investment deal, Takeover deal, Capacity swap, Vendor loan |
-| Housing | Investment deal, Takeover deal, Loan sale, Insurance, Short-term loan, Rescue |
+| `src/` | Astro pages, UI components, TypeScript logic, Web Worker physics, and CSS |
+| `data/` | Sourced JSON for AI, `past/dotcom/`, `past/housing/`, and `cpi.json` |
+| `docs/story/` | Markdown chapters for all three bubbles |
+| `worker/` | Cloudflare Worker entry point and `/api/*` vote handler |
+| `migrations/` | SQLite / Cloudflare D1 migration (`0001_votes.sql`) |
+| `scripts/` | Build helpers and dataset validation (`check-data.mjs`) |
+| `tests/` | Playwright browser tests for story, timeline, compare, vote, and navigation |
 
-Each bubble draws its first three kinds in blue, orange and teal, in that order. Any further kind is drawn in quiet ink.
+## Run it locally
 
-**Compare.** Put two bubbles side by side on one scale. Pick each side's bubble and moment — Start, Lowest recorded, Peak recorded or Latest — and measure by Size or Change %. Swap A and B, or open the players and sources.
-
-## Where the numbers come from
-
-Every value, deal and news item links to its source on the page. The data is plain JSON anyone can read:
-
-| File | Holds |
-|---|---|
-| `data/companies.json` | The companies |
-| `data/values.json` | Their values over time (mostly year-end market values, plus peaks and the latest value) |
-| `data/deals.json` | Money moving between them |
-| `data/news.json` | The news items on the timeline |
-| `data/past/dotcom/`, `data/past/housing/` | The same files for the past bubbles |
-
-**Found a wrong number or a dead link?** Open an issue with the item and a better source.
-
-## Run it yourself
-
-Needs Node 22 (see `.nvmrc`).
+Requires Node 22 (see `.nvmrc`).
 
 ```sh
-npm ci               # install
-npm run dev          # start a local copy; open the address it prints
-npm run check        # data checks, unit tests, type check and a production build
-npx playwright test  # browser checks of the timeline, story and Compare at both widths
+npm ci               # install dependencies
+npm run dev          # start a local dev server
+npm run check        # run data checks, unit tests, type checks, and production build
+npx playwright test  # run desktop and phone browser checks
 ```
 
-## How it's made
-
-This project is a bench test for an AI coding agent system that is being developed. Some features and fixes run overnight without supervision, and the developer will update the site as news about the AI bubble comes in.
-
-Built with Astro, TypeScript and D3. The plan and every design decision are in `~/kiwi-home/projects/aibubble/briefs/2026-11-23-aibubble.md`. Rules for anyone (or any agent) changing this repo are in [`AGENTS.md`](AGENTS.md).
-
-This project is made for fun. Not financial advice. Do not take anything for granted, as there may be mistakes.
+Built for learning and fun, not financial advice. Found a wrong number or dead link? Open an issue with the item and a better source. Rules for contributors and agents live in [`AGENTS.md`](AGENTS.md).
