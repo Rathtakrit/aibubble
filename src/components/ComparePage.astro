@@ -4,7 +4,7 @@ import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
 import HeaderVote from "./HeaderVote.astro";
-import { datasets, comparisonLine, formatTotal, moments, momentOptions, packedOn, recordedDates, topShare, totalOn } from "../lib/compare.ts";
+import { cpiBaseLabel, cpiData, datasets, comparisonLine, formatTotal, moments, momentOptions, packedOn, recordedDates, topShare, totalOn } from "../lib/compare.ts";
 import { dayLabel } from "../lib/timeline.ts";
 import PhonePagePicker from "./PhonePagePicker.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
@@ -30,6 +30,8 @@ const frames = defaults.map(({ dataset, moment }) => {
   };
 });
 const maximum = Math.max(...frames.map((f) => f.total), 1);
+const inflationBaseLabel = cpiBaseLabel();
+const inflationBaseYear = cpiData.base_date.slice(0, 4);
 ---
 <!doctype html>
 <html lang="en">
@@ -66,10 +68,10 @@ const maximum = Math.max(...frames.map((f) => f.total), 1);
               class="inflation-toggle"
               data-inflation
               aria-pressed="false"
-              title="Convert past values to Oct 2026 dollars using US CPI-U (Consumer Price Index)"
+              title={`Convert past values to ${inflationBaseLabel} dollars using US CPI-U (Consumer Price Index)`}
             >
               <span class="desktop-word">Adjust for inflation</span>
-              <span class="phone-word">2026 dollars</span>
+              <span class="phone-word">{inflationBaseYear} dollars</span>
             </button>
             <div class="segments" role="group" aria-label="Measure">
               <button type="button" data-measure="size" aria-pressed="true">Size</button>
