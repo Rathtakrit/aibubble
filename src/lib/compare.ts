@@ -249,22 +249,53 @@ export function growthSeries(dataset: CompareDataset, chosenDate: string, allDat
   };
 }
 
-function growthPart(side: "A" | "B", series: GrowthSeries): string {
-  if (series.multiple === null || !series.chosen) return `${side} has no recorded Start total`;
-  if (series.elapsedYears === 0) return `${side} is at its start`;
-  if (series.cagrPct === null) {
-    const pct = (series.multiple - 1) * 100;
-    if (Math.abs(pct) <= 1) return `${side} stayed flat from its start`;
-    return `${side} ${pct > 0 ? "grew" : "fell"} ${Math.round(Math.abs(pct))}% from its start`;
-  }
-  if (Math.abs(series.cagrPct) < 0.5) return `${side} stayed flat per year on average`;
-  return `${side} ${series.cagrPct > 0 ? "grew" : "fell"} ${Math.round(Math.abs(series.cagrPct))}% a year on average`;
+export const BUBBLE_NAMES: Record<DatasetId, string> = {
+  ai: "AI",
+  dotcom: "Dot-com",
+  housing: "Housing",
+};
+
+const MOMENT_WORDS: Record<Moment, string> = {
+  start: "Start",
+  lowest: "Lowest",
+  peak: "Peak",
+  latest: "Latest",
+};
+
+export function sideSubject(
+  datasetId: DatasetId,
+  pick: SidePick,
+  dateLabel?: string,
+  singleCompany?: string,
+): string {
+  const subject = singleCompany ?? BUBBLE_NAMES[datasetId];
+  if (pick.kind === "date") return `${subject} on ${dateLabel ?? pick.date}`;
+  const momentWord = datasetId === "ai" && (pick.moment === "peak" || pick.moment === "latest")
+    ? "Current"
+    : MOMENT_WORDS[pick.moment];
+  return `${subject} at ${momentWord}`;
 }
 
-export function growthLine(a: GrowthSeries, b: GrowthSeries): string {
-  if (!a.chosen || a.chosen.total === 0) return "Pick at least one company for A";
-  if (!b.chosen || b.chosen.total === 0) return "Pick at least one company for B";
-  return `${growthPart("A", a)}; ${growthPart("B", b)}`;
+export function sideSubjects(aLabel: string, bLabel: string): [string, string] {
+  return aLabel === bLabel ? [`${aLabel} (A)`, `${bLabel} (B)`] : [aLabel, bLabel];
+}
+
+function growthPart(sideLabel: string, series: GrowthSeries): string {
+  if (series.multiple === null || !series.chosen) return `${sideLabel} has no recorded Start total`;
+  if (series.elapsedYears === 0) return `${sideLabel} is at its start`;
+  if (series.cagrPct === null) {
+    const pct = (series.multiple - 1) * 100;
+    if (Math.abs(pct) <= 1) return `${sideLabel} stayed flat from its start`;
+    return `${sideLabel} ${pct > 0 ? "grew" : "fell"} ${Math.round(Math.abs(pct))}% from its start`;
+  }
+  if (Math.abs(series.cagrPct) < 0.5) return `${sideLabel} stayed flat per year on average`;
+  return `${sideLabel} ${series.cagrPct > 0 ? "grew" : "fell"} ${Math.round(Math.abs(series.cagrPct))}% a year on average`;
+}
+
+export function growthLine(a: GrowthSeries, b: GrowthSeries, labelA = "A", labelB = "B"): string {
+  if (!a.chosen || a.chosen.total === 0) return `Pick at least one company for ${labelA}`;
+  if (!b.chosen || b.chosen.total === 0) return `Pick at least one company for ${labelB}`;
+  return `${growthPart(labelA, a)}. ${growthPart(labelB, b)}.`;
 }
 
 export function topShare(values: readonly { value: number }[], count = 3): number | null {
@@ -401,29 +432,27 @@ export function percentDifference(a: number, b: number): number | null {
   return b === 0 ? (a === 0 ? 0 : null) : (a - b) / b * 100;
 }
 
-export function comparisonLine(a: number, b: number): string {
-  if (a === 0) return "Pick at least one company for A";
-  if (b === 0) return "Pick at least one company for B";
+export function comparisonLine(a: number, b: number, labelA = "A", labelB = "B"): string {
+  if (a === 0) return `Pick at least one company for ${labelA}`;
+  if (b === 0) return `Pick at least one company for ${labelB}`;
   const percent = percentDifference(a, b)!;
-  if (Math.abs(percent) <= 1) return "A and B are about the same size";
-  return `A is ${Math.round(Math.abs(percent))}% ${percent > 0 ? "bigger" : "smaller"} than B`;
+  if (Math.abs(percent) <= 1) return `${labelA} and ${labelB} are about the same size`;
+  return `${labelA} is ${Math.round(Math.abs(percent))}% ${percent > 0 ? "bigger" : "smaller"} than ${labelB}`;
 }
 
 type SideChange = { total: number; change: number | null };
 
-// The Change mode sentence: each side measured against its own Start, never against the
-// other side. A Start of zero has no percentage, and says so.
-function changePart(side: "A" | "B", change: number | null): string {
-  if (change === null) return `${side}'s change cannot be worked out because its Start total is zero or missing`;
-  if (Math.abs(change) <= 1) return `${side} is about the same as its start`;
+function changePart(sideLabel: string, change: number | null): string {
+  if (change === null) return `${sideLabel} has no Start value to compare`;
+  if (Math.abs(change) <= 1) return `${sideLabel} is about the same as its start`;
   const percent = Math.round(Math.abs(change));
-  return change > 0 ? `${side} grew ${percent}% from its start` : `${side} fell ${percent}% from its start`;
+  return change > 0 ? `${sideLabel} grew ${percent}% from its start` : `${sideLabel} fell ${percent}% from its start`;
 }
 
-export function changeLine(a: SideChange, b: SideChange): string {
-  if (a.total === 0) return "Pick at least one company for A";
-  if (b.total === 0) return "Pick at least one company for B";
-  return `${changePart("A", a.change)}; ${changePart("B", b.change)}`;
+export function changeLine(a: SideChange, b: SideChange, labelA = "A", labelB = "B"): string {
+  if (a.total === 0) return `Pick at least one company for ${labelA}`;
+  if (b.total === 0) return `Pick at least one company for ${labelB}`;
+  return `${changePart(labelA, a.change)}. ${changePart(labelB, b.change)}.`;
 }
 
 export function formatTotal(value: number): string {

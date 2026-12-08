@@ -4,14 +4,29 @@ import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
 import HeaderVote from "./HeaderVote.astro";
-import { cpiBaseLabel, cpiData, datasets, comparisonLine, formatTotal, moments, momentOptions, packedOn, recordedDates, topShare, totalOn } from "../lib/compare.ts";
+import {
+  BUBBLE_NAMES,
+  comparisonLine,
+  cpiBaseLabel,
+  cpiData,
+  datasets,
+  formatTotal,
+  momentOptions,
+  moments,
+  packedOn,
+  recordedDates,
+  sideSubject,
+  sideSubjects,
+  topShare,
+  totalOn,
+} from "../lib/compare.ts";
 import { dayLabel } from "../lib/timeline.ts";
 import PhonePagePicker from "./PhonePagePicker.astro";
 import { pages, SITE_NAME } from "../lib/site.ts";
 const pageTitle = `Compare | ${SITE_NAME}`;
 const description = "Compare the AI, dot-com and housing bubbles side by side, by size, change and growth.";
-const names = { ai: "AI", dotcom: "Dot-com", housing: "Housing" };
-const choices = { start: "Start", lowest: "Lowest recorded", peak: "Peak recorded", latest: "Latest" };
+const names = BUBBLE_NAMES;
+const choices = { start: "Start", lowest: "Lowest", peak: "Peak", latest: "Latest" };
 const defaults = [
   { dataset: datasets[0], moment: "lowest" as const },
   { dataset: datasets[1], moment: "peak" as const },
@@ -30,6 +45,15 @@ const frames = defaults.map(({ dataset, moment }) => {
   };
 });
 const maximum = Math.max(...frames.map((f) => f.total), 1);
+const [subjectA, subjectB] = sideSubjects(
+  sideSubject(frames[0].dataset.id, { kind: "moment", moment: frames[0].moment }),
+  sideSubject(frames[1].dataset.id, { kind: "moment", moment: frames[1].moment }),
+);
+const [legendA, legendB] = sideSubjects(
+  `${names[frames[0].dataset.id]} · ${choices[frames[0].moment]}`,
+  `${names[frames[1].dataset.id]} · ${choices[frames[1].moment]}`,
+);
+const [shortA, shortB] = sideSubjects(names[frames[0].dataset.id], names[frames[1].dataset.id]);
 const inflationBaseLabel = cpiBaseLabel();
 const inflationBaseYear = cpiData.base_date.slice(0, 4);
 ---
@@ -104,7 +128,7 @@ const inflationBaseYear = cpiData.base_date.slice(0, 4);
                     <span>Moment</span>
                     <div class="moment-pills" role="group" aria-label={`Exposure ${index === 0 ? "A" : "B"} moment`}>{momentOptions(frame.dataset.id).map((option) => <button type="button" data-moment={option.id} aria-pressed={option.id === frame.moment}>{option.label}</button>)}</div>
                     <select class="date-pick" data-date-select data-dataset-id={frame.dataset.id} aria-label={`Pick a recorded date for ${index === 0 ? "A" : "B"}`}>
-                      <option value="">Pick a date…</option>
+                      <option value="">Pick a date...</option>
                       {frame.dates.map((date) => <option value={date}>{dayLabel(date)}</option>)}
                     </select>
                   </div>
@@ -114,13 +138,13 @@ const inflationBaseYear = cpiData.base_date.slice(0, 4);
           ))}
           <div class="drawing">
             <div class="drawing-legend" data-size-legend aria-label="Drawing sides">
-              {frames.map((frame, index) => (
+              {frames.map((_frame, index) => (
                 <button type="button" class="legend-toggle" data-focus-side={index} data-drawing-label={index} aria-pressed="false">
-                  {index === 0 ? "A" : "B"} · {names[frame.dataset.id]}, {choices[frame.moment].toLowerCase()}
+                  {index === 0 ? legendA : legendB}
                 </button>
               ))}
             </div>
-            <svg data-size viewBox="0 0 620 500" role="img" aria-label="A in blue and B in orange, sharing one area scale and bottom point">
+            <svg data-size viewBox="0 0 620 500" role="img" aria-label={`${subjectA} in blue and ${subjectB} in orange, sharing one area scale and bottom point`}>
               {frames.map((frame, index) => {
                 const r = 225 * Math.sqrt(frame.total / maximum);
                 return <g data-exposure={index}>
@@ -155,20 +179,20 @@ const inflationBaseYear = cpiData.base_date.slice(0, 4);
                 </div>
                 <p class="growth-readout" data-growth-readout aria-live="polite"></p>
               </div>
-              <svg data-growth-svg viewBox="0 0 620 400" role="img" tabindex="0" aria-label="Growth curves for A and B"></svg>
+              <svg data-growth-svg viewBox="0 0 620 400" role="img" tabindex="0" aria-label={`Growth curves for ${shortA} and ${shortB}`}></svg>
             </div>
           </div>
         </div>
         <div class="result-row">
-          <p class="result" data-result aria-live="polite">{comparisonLine(frames[0].total, frames[1].total)}</p>
+          <p class="result" data-result aria-live="polite">{comparisonLine(frames[0].total, frames[1].total, subjectA, subjectB)}</p>
           <div class="actions">
-            <button type="button" data-swap>Swap<span class="desktop-word"> A and B</span></button>
+            <button type="button" data-swap>Swap<span class="desktop-word"> sides</span></button>
             <button type="button" data-open="players" aria-haspopup="dialog">Players: {frames.reduce((n, f) => n+f.values.length, 0)} of {frames.reduce((n, f) => n+f.values.length, 0)}</button>
             <button type="button" data-open="sources" aria-haspopup="dialog">Sources</button>
           </div>
         </div>
-        <dialog data-dialog="players" aria-labelledby="players-title"><form method="dialog"><h2 id="players-title">Players</h2><button>Close</button></form><div class="segments player-side-switch" role="group" aria-label="Players side"><button type="button" data-player-side="0" aria-pressed="true">A</button><button type="button" data-player-side="1" aria-pressed="false">B</button></div><div data-player-groups></div></dialog>
-        <dialog data-dialog="sources" aria-labelledby="sources-title"><form method="dialog"><h2 id="sources-title">Sources</h2><button>Close</button></form><div class="source-controls"><div class="segments source-side-switch" role="group" aria-label="Source side"><button type="button" data-source-side="0" aria-pressed="true">A</button><button type="button" data-source-side="1" aria-pressed="false">B</button></div><div class="segments" data-source-period-control hidden role="group" aria-label="Source moment"><button type="button" data-source-period="chosen" aria-pressed="true">Chosen</button><button type="button" data-source-period="start" aria-pressed="false">Start</button></div></div><div data-sources></div><div class="source-pagination" data-source-pagination hidden><button type="button" data-source-page="previous">Previous</button><span data-source-page-label></span><button type="button" data-source-page="next">Next</button></div><div class="foot"><p data-currency-note>Circle area = total value of chosen companies, on one scale. Value means what they are worth together. US dollars, not adjusted for inflation; B = billion, T = trillion.</p><p>Mostly year-end records: lowest/highest mean recorded. Records carry forward. AI Current is the latest record; AI includes private-company valuations (estimated worth of companies without publicly traded shares). Yearly average growth (CAGR, compound annual growth rate) is the steady yearly rate from Start to the chosen date. Past bubbles do not predict what happens next.</p><div data-missing></div></div></dialog>
+        <dialog data-dialog="players" aria-labelledby="players-title"><form method="dialog"><h2 id="players-title">Players</h2><button>Close</button></form><div class="segments player-side-switch" role="group" aria-label="Players side"><button type="button" data-player-side="0" aria-pressed="true">{shortA}</button><button type="button" data-player-side="1" aria-pressed="false">{shortB}</button></div><div data-player-groups></div></dialog>
+        <dialog data-dialog="sources" aria-labelledby="sources-title"><form method="dialog"><h2 id="sources-title">Sources</h2><button>Close</button></form><div class="source-controls"><div class="segments source-side-switch" role="group" aria-label="Source side"><button type="button" data-source-side="0" aria-pressed="true">{shortA}</button><button type="button" data-source-side="1" aria-pressed="false">{shortB}</button></div><div class="segments" data-source-period-control hidden role="group" aria-label="Source moment"><button type="button" data-source-period="chosen" aria-pressed="true">Chosen</button><button type="button" data-source-period="start" aria-pressed="false">Start</button></div></div><div data-sources></div><div class="source-pagination" data-source-pagination hidden><button type="button" data-source-page="previous">Previous</button><span data-source-page-label></span><button type="button" data-source-page="next">Next</button></div><div class="foot"><p data-currency-note>Circle area shows the total value of the selected companies on one scale. Values are in US dollars, not adjusted for inflation. B means billion and T means trillion.</p><p>Most entries are year-end records, so lowest and highest mean the lowest and highest recorded dates. Records carry forward until a new figure appears. AI Current is the latest record, and AI includes private valuations (estimated worth of companies without public shares). Yearly average growth is CAGR (compound annual growth rate), the steady yearly rate from Start to the chosen date. Past bubbles do not predict what happens next.</p><div data-missing></div></div></dialog>
       </main>
     </div>
     <script>import "../scripts/compare.ts";</script>

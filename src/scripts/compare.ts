@@ -1,10 +1,11 @@
 import {
   adjustDatasetForInflation,
+  BUBBLE_NAMES,
+  changeLine,
+  comparisonLine,
   cpiBaseLabel,
   cpiData,
   datasets,
-  changeLine,
-  comparisonLine,
   formatCompareQuery,
   formatTotal,
   growthLine,
@@ -17,6 +18,8 @@ import {
   percentDifference,
   recordedDates,
   resolveSideDate,
+  sideSubject,
+  sideSubjects,
   topShare,
   totalOn,
 } from "../lib/compare.ts";
@@ -55,12 +58,18 @@ type Frame = {
 
 const root = document.querySelector<HTMLElement>(".compare-page");
 if (root) {
-  const names = { ai: "AI", dotcom: "Dot-com", housing: "Housing" };
-  const labels: Record<Moment, string> = { start: "Start", lowest: "Lowest recorded", peak: "Peak recorded", latest: "Latest" };
+  const names = BUBBLE_NAMES;
+  const labels: Record<Moment, string> = { start: "Start", lowest: "Lowest", peak: "Peak", latest: "Latest" };
   const sides: Side[] = [
     { dataset: datasets[0], pick: { kind: "moment", moment: "lowest" }, date: moments(datasets[0]).lowest!, players: null },
     { dataset: datasets[1], pick: { kind: "moment", moment: "peak" }, date: moments(datasets[1]).peak!, players: null },
   ];
+
+  const shortSideNames = () => sideSubjects(names[sides[0].dataset.id], names[sides[1].dataset.id]);
+  const fullSideSubjects = (frames: Frame[]) => sideSubjects(
+    sideSubject(sides[0].dataset.id, sides[0].pick, dayLabel(sides[0].date), sides[0].players !== null && frames[0].values.length === 1 ? frames[0].values[0].company.name : undefined),
+    sideSubject(sides[1].dataset.id, sides[1].pick, dayLabel(sides[1].date), sides[1].players !== null && frames[1].values.length === 1 ? frames[1].values[0].company.name : undefined),
+  );
 
   const applySidePick = (side: Side, dataset: CompareDataset, pick: SidePick, playerIds?: string[]) => {
     side.dataset = dataset;
@@ -166,7 +175,7 @@ if (root) {
   const svgNS = "http://www.w3.org/2000/svg";
   const textContext = document.createElement("canvas").getContext("2d")!;
   const query = <T extends Element>(selector: string) => root.querySelector<T>(selector)!;
-  const signed = (value: number | null) => value === null ? "Not defined (Start is zero)" : `${value >= 0 ? "+" : "−"}${Math.round(Math.abs(value))}%`;
+  const signed = (value: number | null) => value === null ? "No Start value" : `${value >= 0 ? "+" : "-"}${Math.round(Math.abs(value))}%`;
   const selectedDataset = (side: Side): CompareDataset => ({
     ...side.dataset,
     companies: side.dataset.companies.filter((company) => !side.players || side.players.has(company.id)),
@@ -229,11 +238,11 @@ if (root) {
       card.hidden = true;
       return;
     }
-    const sideLabel = inspected.sideIndex === 0 ? "A" : "B";
+    const sideName = shortSideNames()[inspected.sideIndex];
     const share = frame.total > 0 ? (entry.value / frame.total) * 100 : 0;
     const shareText = share > 0 && share < 1 ? "<1%" : `${Math.round(share)}%`;
-    query("[data-readout-name]").textContent = `${entry.company.name} · ${sideLabel}`;
-    const metaText = `${formatTotal(entry.value)} · ${shareText} of ${sideLabel} · ${dayLabel(entry.point.date)}`;
+    query("[data-readout-name]").textContent = `${entry.company.name} · ${sideName}`;
+    const metaText = `${formatTotal(entry.value)} · ${shareText} of ${sideName} · ${dayLabel(entry.point.date)}`;
     query("[data-readout-meta]").textContent = inflation ? `${metaText} · ${cpiBaseLabel()} $` : metaText;
     const link = query<HTMLAnchorElement>("[data-readout-source]");
     link.href = entry.point.source;
@@ -250,13 +259,14 @@ if (root) {
   const playerPanelKeys: string[] = [];
   const syncPlayerPanels = () => {
     const groups = query("[data-player-groups]");
+    const shortNames = shortSideNames();
     sides.forEach((side, index) => {
       const entries = totalOn(inflation ? adjustDatasetForInflation(side.dataset) : side.dataset, side.date).values;
-      const key = `${side.dataset.id}|${side.date}|${inflation ? "real" : "nom"}|${entries.map((entry) => entry.company.id).join(",")}`;
+      const key = `${side.dataset.id}|${side.date}|${inflation ? "real" : "nom"}|${shortNames[index]}|${entries.map((entry) => entry.company.id).join(",")}`;
       if (!playerPanels[index] || playerPanelKeys[index] !== key) {
         const fieldset = document.createElement("fieldset");
         fieldset.dataset.playerPanel = String(index);
-        const legend = addText(fieldset, "legend", `${index === 0 ? "A" : "B"} · ${names[side.dataset.id]} · ${dayLabel(side.date)}`);
+        const legend = addText(fieldset, "legend", `${shortNames[index]} · ${dayLabel(side.date)}`);
         const toggle = document.createElement("button");
         toggle.type = "button";
         toggle.dataset.playerToggle = String(index);
@@ -288,9 +298,12 @@ if (root) {
       const toggle = fieldset.querySelector<HTMLButtonElement>("[data-player-toggle]")!;
       const anySelected = totalOn(selectedDataset(side), side.date).values.length > 0;
       toggle.textContent = anySelected ? "Clear" : "All";
-      toggle.setAttribute("aria-label", `${anySelected ? "Clear" : "Select all"} companies for ${index === 0 ? "A" : "B"}`);
+      toggle.setAttribute("aria-label", `${anySelected ? "Clear" : "Select all"} companies for ${shortNames[index]}`);
       if (groups.children[index] !== fieldset) groups.insertBefore(fieldset, groups.children[index] ?? null);
     });
+    for (const button of root!.querySelectorAll<HTMLButtonElement>("[data-player-side]")) {
+      button.textContent = shortNames[Number(button.dataset.playerSide)];
+    }
     syncPlayers();
     const inputs = Array.from(groups.querySelectorAll<HTMLInputElement>("input[data-player]"));
     const available = inputs.length;
@@ -303,14 +316,19 @@ if (root) {
   const sourceBaselines: (boolean | null)[] = [];
   const sourceMeasures: (Measure | null)[] = [];
   const sourceInflations: (boolean | null)[] = [];
+  const sourceLabels: string[] = [];
   const syncSourcePanels = (frames: Frame[]) => {
     const sources = query("[data-sources]");
+    const shortNames = shortSideNames();
+    for (const button of root!.querySelectorAll<HTMLButtonElement>("[data-source-side]")) {
+      button.textContent = shortNames[Number(button.dataset.sourceSide)];
+    }
     frames.forEach((frame, index) => {
       const baseline = sourcePeriod === "start";
-      if (sourcePanels[index] && sourceFrames[index] === frame && sourceBaselines[index] === baseline && sourceMeasures[index] === measure && sourceInflations[index] === inflation) return;
+      if (sourcePanels[index] && sourceFrames[index] === frame && sourceBaselines[index] === baseline && sourceMeasures[index] === measure && sourceInflations[index] === inflation && sourceLabels[index] === shortNames[index]) return;
       const section = document.createElement("section");
       section.dataset.sourcePanel = String(index);
-      addText(section, "h3", `${index === 0 ? "A" : "B"} · ${names[sides[index].dataset.id]} · ${dayLabel(baseline ? frame.start : sides[index].date)}`);
+      addText(section, "h3", `${shortNames[index]} · ${dayLabel(baseline ? frame.start : sides[index].date)}`);
       const grid = document.createElement("div");
       grid.className = "source-grid";
       for (const entry of baseline ? frame.baseline.values : frame.values) {
@@ -349,6 +367,7 @@ if (root) {
       sourceBaselines[index] = baseline;
       sourceMeasures[index] = measure;
       sourceInflations[index] = inflation;
+      sourceLabels[index] = shortNames[index];
       if (previous) previous.replaceWith(section);
       else sources.append(section);
       if (sources.children[index] !== section) sources.insertBefore(section, sources.children[index] ?? null);
@@ -413,14 +432,16 @@ if (root) {
       inspected = null;
     }
     const frames = sides.map((side, index) => frameFor(side, index));
+    const [subjectA, subjectB] = fullSideSubjects(frames);
+    const shortNames = shortSideNames();
     query("[data-size]").toggleAttribute("hidden", measure !== "size");
     query("[data-size-legend]").toggleAttribute("hidden", measure !== "size");
     query("[data-change]").toggleAttribute("hidden", measure !== "change");
     query("[data-growth]").toggleAttribute("hidden", measure !== "growth");
     query("[data-inflation]").setAttribute("aria-pressed", String(inflation));
     query("[data-currency-note]").textContent = inflation
-      ? `Circle area = total value of chosen companies, on one scale. Value means what they are worth together. Adjusted to ${cpiBaseLabel()} US dollars using US CPI-U (Consumer Price Index, a measure of average US consumer prices); B = billion, T = trillion.`
-      : "Circle area = total value of chosen companies, on one scale. Value means what they are worth together. US dollars, not adjusted for inflation; B = billion, T = trillion.";
+      ? `Circle area shows the total value of the selected companies on one scale. Values are in ${cpiBaseLabel()} US dollars, adjusted with US CPI-U (Consumer Price Index, a measure of average US consumer prices). B means billion and T means trillion.`
+      : "Circle area shows the total value of the selected companies on one scale. Values are in US dollars, not adjusted for inflation. B means billion and T means trillion.";
     for (const button of root!.querySelectorAll<HTMLButtonElement>("[data-measure]")) {
       button.setAttribute("aria-pressed", String(button.dataset.measure === measure));
     }
@@ -428,10 +449,10 @@ if (root) {
       button.setAttribute("aria-pressed", String(button.dataset.growthView === growthView));
     }
     query("[data-result]").textContent = measure === "growth"
-      ? growthLine(frames[0].growth, frames[1].growth)
+      ? growthLine(frames[0].growth, frames[1].growth, subjectA, subjectB)
       : measure === "change"
-      ? changeLine(frames[0], frames[1])
-      : comparisonLine(frames[0].total, frames[1].total);
+      ? changeLine(frames[0], frames[1], subjectA, subjectB)
+      : comparisonLine(frames[0].total, frames[1].total, subjectA, subjectB);
 
     // Animate the currently displayed geometry, including interrupted transitions.
     const tweens: { element: Element; attribute: string; from: number; to: number }[] = [];
@@ -449,8 +470,12 @@ if (root) {
     const drawingFont = getComputedStyle(query(".drawing")).fontFamily;
     textContext.font = `${fontSize}px ${drawingFont}`;
     const barLabelWidth = Math.min(240, Math.max(...frames.map((f, i) =>
-      textContext.measureText(`${i === 0 ? "A" : "B"} · ${names[sides[i].dataset.id]}: ${signed(f.change)}`).width)));
+      textContext.measureText(`${shortNames[i]}: ${signed(f.change)}`).width)));
     const barReach = Math.max(3 * unitsPerPixel, 290 - barLabelWidth - 8 * unitsPerPixel);
+    const legendLabels = sideSubjects(
+      sideSubject(sides[0].dataset.id, sides[0].pick, dayLabel(sides[0].date)),
+      sideSubject(sides[1].dataset.id, sides[1].pick, dayLabel(sides[1].date)),
+    ).map((text) => text.replace(" at ", " · ").replace(" on ", " · "));
 
     sides.forEach((side, index) => {
       const panel = query<HTMLElement>(`[data-side="${index}"]`);
@@ -479,7 +504,7 @@ if (root) {
         dateSelect.replaceChildren();
         const placeholder = document.createElement("option");
         placeholder.value = "";
-        placeholder.textContent = "Pick a date…";
+        placeholder.textContent = "Pick a date...";
         dateSelect.append(placeholder);
         for (const date of recordedDates(side.dataset)) {
           const option = document.createElement("option");
@@ -497,7 +522,7 @@ if (root) {
         : side.dataset.id === "ai" && (side.pick.moment === "latest" || side.pick.moment === "peak")
         ? "Current"
         : labels[side.pick.moment];
-      panel.querySelector("[data-tile]")!.textContent = `${names[side.dataset.id]} · ${side.pick.kind === "date" ? momentLabel : (phone.matches ? momentLabel.toLowerCase().replace(" recorded", "") : momentLabel.toLowerCase())}`;
+      panel.querySelector("[data-tile]")!.textContent = `${names[side.dataset.id]} · ${side.pick.kind === "date" ? momentLabel : momentLabel.toLowerCase()}`;
       panel.querySelector("[data-total]")!.textContent = formatTotal(frame.total);
       panel.querySelector("[data-caption]")!.textContent = frame.values.length === 1
         ? `${frame.values[0].company.name} · ${phone.matches ? "" : "on "}${dayLabel(side.date)} · 1 company`
@@ -566,9 +591,9 @@ if (root) {
         group.append(name);
         nameLabels.push({ label: name, circle, width: textContext.measureText(entry.company.name).width });
       }
-      query(`[data-drawing-label="${index}"]`).textContent = `${index === 0 ? "A" : "B"} · ${names[side.dataset.id]}, ${side.pick.kind === "date" ? momentLabel : momentLabel.toLowerCase()}`;
+      query(`[data-drawing-label="${index}"]`).textContent = legendLabels[index];
       const barLabel = query<SVGTextElement>(`[data-bar-label="${index}"]`);
-      const barText = `${index === 0 ? "A" : "B"} · ${names[side.dataset.id]}: ${signed(frame.change)}`;
+      const barText = `${shortNames[index]}: ${signed(frame.change)}`;
       const lines: string[] = [];
       for (const word of barText.split(" ")) {
         const last = lines.length - 1;
@@ -617,11 +642,11 @@ if (root) {
     sides.forEach((side, index) => {
       const known = new Set(totalOn(side.dataset, side.date).values.map((entry) => entry.company.id));
       const missing = side.dataset.companies.filter((company) => !known.has(company.id)).map((company) => company.name);
-      const line = addText(missingValues, "p", `${index === 0 ? "A" : "B"}: ${missing.length ? `No value in the data on ${dayLabel(side.date)} for: ${missing.join(", ")}.` : "All companies have recorded values."}`);
+      const line = addText(missingValues, "p", `${shortNames[index]}: ${missing.length ? `No value in the data on ${dayLabel(side.date)} for: ${missing.join(", ")}.` : "All companies have recorded values."}`);
       line.dataset.sourceMissing = String(index);
     });
     syncSources();
-    query("[data-size]").setAttribute("aria-label", `A in blue: ${formatTotal(frames[0].total)}; B in orange: ${formatTotal(frames[1].total)}. Same area scale. ${comparisonLine(frames[0].total, frames[1].total)}`);
+    query("[data-size]").setAttribute("aria-label", `${subjectA} in blue: ${formatTotal(frames[0].total)}; ${subjectB} in orange: ${formatTotal(frames[1].total)}. Same area scale. ${comparisonLine(frames[0].total, frames[1].total, subjectA, subjectB)}`);
     // The first frame's own timestamp is the start, and progress never leaves 0..1: a frame
     // timestamp can be earlier than the call that started the animation.
     let start: number | null = null;

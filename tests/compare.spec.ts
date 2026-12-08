@@ -15,10 +15,14 @@ async function box(locator: Locator, message: string): Promise<Box> {
   return rect!;
 }
 
-for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [360, 780]]) {
+for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844], [360, 780]]) {
   test(`Compare fits at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page);
+    if (width >= 900) {
+      const h1Size = await page.locator('#compare h1').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      expect(h1Size).toBeGreaterThanOrEqual(52);
+    }
 
     const drawing = await box(page.locator('.drawing'), 'Bubble drawing');
     // On phone the result text and actions occupy separate rows (display: contents).
@@ -100,10 +104,10 @@ test('Growth mode respects Players filtering and Sources burst links', async ({ 
   const playersDialog = page.locator('[data-dialog="players"]');
   await expect(playersDialog).toBeVisible();
   await playersDialog.locator('[data-player-toggle="0"]').click();
-  await expect(page.locator('[data-result]')).toHaveText('Pick at least one company for A');
+  await expect(page.locator('[data-result]')).toHaveText('Pick at least one company for AI at Lowest');
 
   await playersDialog.locator('input[data-side="0"]').first().check();
-  await expect(page.locator('[data-result]')).not.toHaveText('Pick at least one company for A');
+  await expect(page.locator('[data-result]')).not.toHaveText('Pick at least one company for AI at Lowest');
   await playersDialog.getByRole('button', { name: 'Close' }).click();
 
   await page.getByRole('button', { name: 'Sources', exact: true }).click();
@@ -119,7 +123,7 @@ test('Size mode bubble readout, exposure isolation, date picker, and Housing pre
   await page.locator('[data-size] [data-exposure="1"] .company').first().click();
   const readout = page.locator('[data-bubble-readout]');
   await expect(readout).toBeVisible();
-  await expect(readout.locator('[data-readout-meta]')).toContainText('of B');
+  await expect(readout.locator('[data-readout-meta]')).toContainText('of Dot-com');
   await expect(readout.locator('[data-readout-source]')).toHaveAttribute('href', /^https:\/\//);
 
   if (isMobile) {
@@ -190,12 +194,12 @@ test('Inflation toggle adjusts Size, Growth, readout, Sources, and URL state', a
   const toggle = page.locator('[data-inflation]');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$4.4T');
-  await expect(page.locator('[data-result]')).toHaveText('A is 14% smaller than B');
+  await expect(page.locator('[data-result]')).toHaveText('AI at Lowest is 14% smaller than Dot-com at Peak');
 
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-side="1"] [data-total]')).toHaveText('$8.8T');
-  await expect(page.locator('[data-result]')).toHaveText('A is 41% smaller than B');
+  await expect(page.locator('[data-result]')).toHaveText('AI at Lowest is 41% smaller than Dot-com at Peak');
   expect(page.url()).toContain('i=1');
 
   await page.locator('[data-size] [data-exposure="1"] .company').first().click();
@@ -209,7 +213,7 @@ test('Inflation toggle adjusts Size, Growth, readout, Sources, and URL state', a
   }
 
   await page.getByRole('button', { name: 'Growth', exact: true }).click();
-  await expect(page.locator('[data-result]')).toContainText('B grew 79% a year on average');
+  await expect(page.locator('[data-result]')).toContainText('Dot-com at Peak grew 79% a year on average.');
 
   await page.getByRole('button', { name: 'Sources', exact: true }).click();
   const sources = page.locator('[data-dialog="sources"]');
@@ -225,16 +229,16 @@ test('Inflation toggle adjusts Size, Growth, readout, Sources, and URL state', a
   expect(page.url()).not.toContain('i=1');
 });
 
-for (const [width, height] of [[1440, 900], [1280, 720], [390, 844], [360, 780]]) {
-  test(`Inflation ON fits at ${width}x${height} in Size and Growth`, async ({ page }) => {
+for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844], [360, 780]]) {
+  test(`Inflation ON fits at ${width}x${height} in Size, Change %, and Growth`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/compare/?a=ai:lowest&b=dotcom:peak&m=size&i=1');
     await page.evaluate(() => document.fonts.ready.then(() => null));
     await expect(page.locator('[data-inflation]')).toHaveAttribute('aria-pressed', 'true');
 
-    for (const measure of ['Size', 'Growth'] as const) {
-      if (measure === 'Growth') {
-        await page.getByRole('button', { name: 'Growth', exact: true }).click();
+    for (const measure of ['Size', 'Change %', 'Growth'] as const) {
+      if (measure !== 'Size') {
+        await page.getByRole('button', { name: measure, exact: true }).click();
       }
       const targetHeights = await page.locator('.site-header a:visible, main button:visible, .picker summary:visible')
         .evaluateAll(targets => targets.map(target => target.getBoundingClientRect().height));

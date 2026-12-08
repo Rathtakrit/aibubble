@@ -1,4 +1,4 @@
-import { formatTotal, labelsOverlap, nearestGrowthPoint } from "../lib/compare.ts";
+import { formatTotal, labelsOverlap, nearestGrowthPoint, sideSubjects } from "../lib/compare.ts";
 import type { GrowthPoint, GrowthSeries, GrowthView, LabelBox } from "../lib/compare.ts";
 import type { DatasetId } from "../lib/data-state.ts";
 import { dayLabel } from "../lib/timeline.ts";
@@ -96,13 +96,14 @@ function scrubPointText(point: GrowthPoint, view: GrowthView): string {
 
 function paintScrub(state: PlotState): void {
   const { options, xMin, xMax, yMax, plot, xKey, yKey, scrubX, scrubLayer } = state;
-  const { readout, series } = options;
+  const { readout, series, names, datasets } = options;
+  const sideLabels = sideSubjects(names[datasets[0]], names[datasets[1]]);
   scrubLayer.replaceChildren();
   readout.replaceChildren();
 
   if (scrubX === null) {
-    addSummarySpan(readout, "A", restingSummaryText(series[0]), "var(--a)");
-    addSummarySpan(readout, "B", restingSummaryText(series[1]), "var(--b-text)");
+    addSummarySpan(readout, sideLabels[0], restingSummaryText(series[0]), "var(--a)");
+    addSummarySpan(readout, sideLabels[1], restingSummaryText(series[1]), "var(--b-text)");
     return;
   }
 
@@ -123,7 +124,7 @@ function paintScrub(state: PlotState): void {
     const valid = one.points.filter((point) => point[yKey] !== null);
     const point = nearestGrowthPoint(valid, xValue, (entry) => entry[xKey]);
     if (!point) {
-      addSummarySpan(readout, index === 0 ? "A" : "B", "No data", textColor);
+      addSummarySpan(readout, sideLabels[index], "No data", textColor);
       return;
     }
     const yVal = point[yKey]!;
@@ -133,7 +134,7 @@ function paintScrub(state: PlotState): void {
       r: 4.5,
       fill: color,
     }));
-    addSummarySpan(readout, index === 0 ? "A" : "B", scrubPointText(point, options.view), textColor);
+    addSummarySpan(readout, sideLabels[index], scrubPointText(point, options.view), textColor);
   });
 }
 
@@ -365,6 +366,7 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
   const identical = datasets[0] === datasets[1] && series[0].points.length === series[1].points.length
     && series[0].points.every((pt, i) => Math.abs(pt.total - (series[1].points[i]?.total ?? -1)) < 0.01);
 
+  const sideLabels = sideSubjects(names[datasets[0]], names[datasets[1]]);
   const endLabels: { x: number; y: number; text: string; color: string; anchor: "start" | "end"; box: LabelBox }[] = [];
   series.forEach((one, index) => {
     const color = index === 0 ? "var(--a)" : "var(--b)";
@@ -399,7 +401,7 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
     if (last) {
       const lx = px(last[xKey]);
       const ly = py(last[yKey]!);
-      const label = `${index === 0 ? "A" : "B"} · ${names[datasets[index]]}`;
+      const label = sideLabels[index];
       const width = label.length * labelFont * 0.58;
       const anchorEnd = lx + width + 10 > plot.right;
       const x = anchorEnd ? Math.max(plot.left + width, lx - 10) : lx + 10;
@@ -459,6 +461,6 @@ export function renderGrowthChart(options: GrowthChartOptions): void {
   const labelView = view === "indexed" ? "from start" : view === "dollars" ? "total dollars" : "around peak";
   svg.setAttribute(
     "aria-label",
-    `Growth chart (${labelView}): A (${names[datasets[0]]}) and B (${names[datasets[1]]}). ${readout.textContent ?? ""}`,
+    `Growth chart (${labelView}): ${sideLabels[0]} and ${sideLabels[1]}. ${readout.textContent ?? ""}`,
   );
 }
