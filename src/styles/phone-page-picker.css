@@ -42,7 +42,7 @@
   .page-picker-dim:not([hidden]) {
     position: fixed;
     inset: 0;
-    background: rgb(27 26 23 / .28);
+    background: color-mix(in srgb, var(--shadow-color) 28%, transparent);
     pointer-events: auto;
   }
   /* Keep the header above the dim layer and the sliding panel. */
@@ -60,7 +60,7 @@
     border-bottom: 1px solid var(--ink);
     border-radius: 0 0 16px 16px;
     background: var(--paper);
-    box-shadow: 0 10px 24px rgb(27 26 23 / .14);
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--shadow-color) 14%, transparent);
     pointer-events: auto;
   }
   .phone-pages a {

@@ -543,7 +543,7 @@ test('The final AI chapters have separate dots and the marker follows chapter 11
     await expect(chapter11).toBeVisible();
     await expect.poll(async () => (await centerX(chapter11)) - (await centerX(chapter10))).toBeGreaterThan(4);
     if (number === 11) {
-      await expect(marker).toContainText(`You are here · ${formatDay.format(new Date(chapter.date))}`);
+      await expect(marker).toHaveText(formatDay.format(new Date(chapter.date)));
       await expect.poll(async () => Math.abs((await centerX(marker)) - (await centerX(chapter11)))).toBeLessThanOrEqual(12);
       await expect(page.locator('[data-timeline-summary]')).toContainText(`→ ${formatDay.format(new Date(chapter.date))}`);
     }

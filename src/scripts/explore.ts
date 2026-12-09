@@ -291,7 +291,7 @@ function drawTimeline(): void {
     marker.style.left = `${current}%`;
     const flag = marker.querySelector<HTMLElement>("[data-current-flag]");
     if (flag) {
-      flag.textContent = `You are here · ${dayLabel(day)}`;
+      flag.textContent = dayLabel(day);
       const x = inner.clientWidth * current / 100;
       flag.style.left = `${Math.max(-x, Math.min(-flag.offsetWidth / 2, inner.clientWidth - x - flag.offsetWidth))}px`;
     }

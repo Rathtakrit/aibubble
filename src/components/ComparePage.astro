@@ -4,6 +4,7 @@ import "@fontsource-variable/instrument-sans/index.css";
 import "../styles/tokens.css";
 import "../styles/compare.css";
 import HeaderVote from "./HeaderVote.astro";
+import ThemeToggle from "./ThemeToggle.astro";
 import {
   BUBBLE_NAMES,
   comparisonLine,
@@ -61,6 +62,15 @@ const inflationBaseYear = cpiData.base_date.slice(0, 4);
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script is:inline>
+      {
+        let savedTheme;
+        try { savedTheme = localStorage.getItem('theme'); } catch {}
+        document.documentElement.dataset.theme = savedTheme === 'light' || savedTheme === 'dark'
+          ? savedTheme
+          : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -79,9 +89,11 @@ const inflationBaseYear = cpiData.base_date.slice(0, 4);
               aria-current={page.id === "compare" ? "page" : undefined}>{page.label}</a>
           ))}
           <HeaderVote />
+          <ThemeToggle />
         </nav>
         <PhonePagePicker current="compare" />
         <HeaderVote />
+        <ThemeToggle />
       </header>
       <main id="compare">
         <div class="heading">
